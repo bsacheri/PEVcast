@@ -1,4 +1,4 @@
-// app.js @version 7.12.80
+// app.js @version 7.12.81
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.80'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '10/15/2026 2:22 AM';
+(function(){ try{ window.APP_VERSION='7.12.81'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '10/19/2026 10:34 AM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -1419,7 +1419,7 @@ function buildChart(dataset){
   const baseDatasets = [
     { type:'bar', label:'Accumulation', data:scaledPrecip, yAxisID:'yAccum', backgroundColor:barColors, borderColor:barColors.map(()=>"#111827"), borderWidth:1, categoryPercentage:1.0, barPercentage:1.0, hidden: false, order: 10 },
     { type:'line', label:'Temperature', data:temps, yAxisID:'yTemp', borderColor:'#eab308', backgroundColor:'rgba(234,179,8,0.20)', tension:0.3, pointRadius:2, pointHoverRadius:3, order: 1,
-      datalabels:{ display:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED && (SELECTED_VISIBLE_HOURS||0)<=24) return 'auto'; const d=labelDates[i]; const fm=firstMinMaxIndexByDay[d]; if(!fm) return false; return i===fm.minIdx || i===fm.maxIdx; }, formatter:(v)=>`${Math.round(v)}\u00B0`, align:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED && (SELECTED_VISIBLE_HOURS||0)<=24) return 'top'; const fm=firstMinMaxIndexByDay[labelDates[i]]; return (!fm)?'top':(i===fm.minIdx?'bottom':'top'); }, offset:4, color: isDark ? '#e5e7eb' : '#111827', backgroundColor:'rgba(0,0,0,0)', borderWidth:0, clamp:true }
+      datalabels:{ display:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'auto'; } const d=labelDates[i]; const fm=firstMinMaxIndexByDay[d]; if(!fm) return false; return i===fm.minIdx || i===fm.maxIdx; }, formatter:(v)=>`${Math.round(v)}\u00B0`, align:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'top'; } const fm=firstMinMaxIndexByDay[labelDates[i]]; return (!fm)?'top':(i===fm.minIdx?'bottom':'top'); }, offset:4, color: isDark ? '#e5e7eb' : '#111827', backgroundColor:'rgba(0,0,0,0)', borderWidth:0, clamp:true }
     },
     { type:'line', label:'Feels Like', data:apTemps, yAxisID:'yTemp', borderColor:'#f472b6', backgroundColor:'rgba(244,114,182,0.18)', tension:0.3, pointRadius:1.5, pointHoverRadius:2.5, hidden: !APPARENT_OVERLAY_ENABLED, order: 2 },
     { type:'line', label:'Chance of Precip', data:prob, yAxisID:'yProb', borderColor:'#3b82f6', backgroundColor:precipChanceFill, fill:true, tension:0.3, pointRadius:1.5, pointHoverRadius:2.5, order: 3 }
@@ -2780,7 +2780,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.80`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.81`; } catch(e){ console.warn(e); }
   
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
   populateQuickSelectSorted(); ensureGPSButton(); initCityTitleTooltip(); initLocationSearch();
@@ -3543,6 +3543,7 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
+
 
 
 

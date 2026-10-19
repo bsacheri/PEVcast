@@ -2,6 +2,18 @@
 
 ---
 
+## 7.12.81 - 2026-10-19
+
+> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
+
+### Chart
+- Updated chart rendering, annotations, labels, or weather overlays.
+
+### Maintenance
+- Updated application behavior in app.js.
+
+---
+
 ## 7.12.80 - 2026-10-15
 
 > REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
@@ -492,6 +504,7 @@
 
 ### Maintenance
 - Initial PEVcast development.
+
 
 
 
