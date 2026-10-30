@@ -4,84 +4,43 @@
 
 ## 7.12.81 - 2026-10-19
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
-
 ### Chart
-- Updated chart rendering, annotations, labels, or weather overlays.
-
-### Maintenance
-- Updated application behavior in app.js.
+- Hourly temperature labels are now density-aware: display density auto-adjusts based on visible hours instead of the previous hardcoded 24-hour limit, ensuring labels remain readable across all zoom levels.
 
 ---
 
 ## 7.12.80 - 2026-10-15
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
-
 ### Chart
-- Updated chart rendering, annotations, labels, or weather overlays.
+- Added hourly temperature labels as a new menu toggle: displays per-hour temperature labels on the chart when visible hours ≤ 24; uses datalabels auto-overlap mode for intelligent label placement; setting persisted to localStorage.
 
 ### Menu and Dialogs
-- Updated menu options, About dialog controls, or app dialogs.
+- Menu cleanup: removed Test Mode and Layout Scroll toggle options.
 
 ### Weather Data Popup
-- Updated the Hourly Weather Data popup display, selection, or copy behavior.
+- Added Copy to Clipboard button to snapshot dialog using Clipboard API (with fallback to error dialog if clipboard access fails).
 
 ### Locations
-- Updated saved locations, GPS defaults, or reverse-geocoding behavior.
-
-### Maintenance
-- Updated application behavior in app.js.
+- Quick select dropdown now tracks the last 3 manually searched locations in localStorage (`PEVcast-recent-searches-v1`) and displays them in a "Recent" optgroup at the top of the location list for quick re-access.
 
 ---
 
 ## 7.12.78 - 2026-09-03
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
-
-### Weather Data Popup
-- Updated the Hourly Weather Data popup display, selection, or copy behavior.
-
-### Locations
-- Updated saved locations, GPS defaults, or reverse-geocoding behavior.
-
 ### API
-- Updated browser-side API calls, fallback handling, or cache-busting behavior.
-
-### Maintenance
-- Updated application behavior in app.js.
+- Added OpenWeatherMap as an optional forecast data source alongside Open-Meteo; requires a valid API key in `config.js` (see `config.example.js` for setup instructions).
+- Weather model selection and comparison now support both Open-Meteo and OpenWeatherMap sources via the new "Forecast Source" menu section.
 
 ---
 
 ## 7.12.77 - 2026-09-01
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
-
 ### Chart
-- Updated chart rendering, annotations, labels, or weather overlays.
-
-### Menu and Dialogs
-- Updated menu options, About dialog controls, or app dialogs.
-
-### Weather Data Popup
-- Updated the Hourly Weather Data popup display, selection, or copy behavior.
+- Snapshot export now includes sticky vertical axes (left temperature gradient/color bar and right accumulation axis) so saved images match the visible on-screen layout.
+- Improved location search and chart snapshot UI interactions.
 
 ### Locations
-- Updated saved locations, GPS defaults, or reverse-geocoding behavior.
-
-### API
-- Updated browser-side API calls, fallback handling, or cache-busting behavior.
-
-### Versioning
-- Updated PWA, cache, or published version metadata.
-- Updated version automation, release notes, or cache-version syncing.
-
-### Maintenance
-- Updated application behavior in app.js.
-- Updated the page shell or version metadata in index.html.
-- Updated shared styling in styles.css.
-
-# PEVcast Revision Log
+- Enhanced location search functionality and GPS handling.
 
 ---
 
@@ -100,15 +59,8 @@
 
 ## 7.12.75 - 2026-08-03
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
-
 ### Chart
-- Updated chart rendering, annotations, labels, or weather overlays.
-
-### Maintenance
-- Updated application behavior in app.js.
-
-# PEVcast Revision Log
+- Adjusted mobile gradient width for improved visual balance and readability on smaller screens.
 
 ---
 

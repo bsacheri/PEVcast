@@ -1,4 +1,4 @@
-// app.js @version 7.12.81
+// app.js @version 7.12.82
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.81'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '10/19/2026 10:34 AM';
+(function(){ try{ window.APP_VERSION='7.12.82'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '10/30/2026 3:31 PM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -54,6 +54,12 @@ const HOURLY_TEMP_LABELS_STORAGE_KEY = 'PEVcast-hourly-temp-labels';
 let HOURLY_TEMP_LABELS_ENABLED = localStorage.getItem(HOURLY_TEMP_LABELS_STORAGE_KEY) !== null ? JSON.parse(localStorage.getItem(HOURLY_TEMP_LABELS_STORAGE_KEY)) : false;
 const AIR_QUALITY_INDEX_STORAGE_KEY = 'PEVcast-air-quality-index';
 let AIR_QUALITY_INDEX_ENABLED = localStorage.getItem(AIR_QUALITY_INDEX_STORAGE_KEY) !== null ? JSON.parse(localStorage.getItem(AIR_QUALITY_INDEX_STORAGE_KEY)) : false;
+const UNITS_STORAGE_KEY = 'PEVcast-units';
+let UNITS_METRIC = localStorage.getItem(UNITS_STORAGE_KEY) === 'metric';
+function displayTemp(f)  { return UNITS_METRIC ? (f - 32) * 5/9 : f; }
+function tempUnit()      { return UNITS_METRIC ? '°C' : '°F'; }
+function displayWind(mph){ return UNITS_METRIC ? mph * 1.60934 : mph; }
+function windUnit()      { return UNITS_METRIC ? 'kph' : 'mph'; }
 // Open-Meteo weather model selection. "best_match" is Open-Meteo's auto-blended default.
 const WEATHER_MODEL_STORAGE_KEY = 'PEVcast-weather-model';
 const WEATHER_MODEL_OPTIONS = [
@@ -872,7 +878,8 @@ function buildDataFromLive(apiData, airQualityData=null){
     }
   }catch{}
   const hourlyArr = hourly.time.map((t, i) => {
-    const tempF = hourly.temperature_2m[i] * 9/5 + 32;
+    const tempC = hourly.temperature_2m[i];
+    const tempF = tempC != null ? tempC * 9/5 + 32 : null;
     const apparentF = (typeof hourly.apparent_temperature !== 'undefined' && hourly.apparent_temperature[i] != null)
       ? (hourly.apparent_temperature[i] * 9/5 + 32) : null;
     const precipIn = hourly.precipitation[i];
@@ -894,6 +901,10 @@ function buildDataFromLive(apiData, airQualityData=null){
     totalSnowIn:   daily.snowfall_sum[i],
     sunrise: daily.sunrise[i], sunset: daily.sunset[i]
   }));
+  // Trim trailing hours where the API returned no temperature data (null coerces to 32°F without this)
+  while (hourlyArr.length > 0 && hourlyArr[hourlyArr.length - 1].temperatureF == null) {
+    hourlyArr.pop();
+  }
   const aqiSources = [...new Set(hourlyArr.map(h=>h.DataSource).filter(Boolean))];
   return { hourly: hourlyArr, daily: dailyArr, fetchedAt: apiData._fetchedAt || null, generationtimeMs: apiData.generationtime_ms ?? null, aqiMeta:{ sources:aqiSources, airNow:airQualityData?.airNow||null, fallbackReason:airQualityData?.fallbackReason||null } };
 }
@@ -964,16 +975,16 @@ Chart.register(dayLabelsPlugin);
 const windBackgroundPlugin = { id: 'windBackground', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'overlay') return; const {ctx, chartArea, scales:{x, yTemp}} = chart; if(!x || !yTemp || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const accumData = chart.data.datasets.find(ds => ds.label === 'Accumulation')?.data || []; ctx.save(); for(let i = 0; i < labels.length; i++){ const w = wind[i]; if(w == null || w === 0) continue; const accum = accumData[i]; if(accum && accum > 0.001) continue; const px = x.getPixelForValue(i - 0.5); const pw = x.getPixelForValue(i + 0.5) - px; if(px + pw < chartArea.left || px > chartArea.right) continue; let color = 'rgba(0,0,0,0)'; if(w >= 20) color = isDark ? 'rgba(239,68,68,0.15)' : 'rgba(239,68,68,0.08)'; else if(w >= 12) color = isDark ? 'rgba(249,115,22,0.12)' : 'rgba(249,115,22,0.06)'; ctx.fillStyle = color; ctx.fillRect(px, chartArea.top, pw, chartArea.bottom - chartArea.top); } ctx.restore(); } };
 
 // Wind Barbs plugin
-const windBarbsPlugin = { id: 'windBarbs', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'barbs') return; const {ctx, chartArea, scales:{x, yTemp}} = chart; if(!x || !yTemp || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const baseY = chartArea.top + (chartArea.bottom - chartArea.top) * 0.10; ctx.save(); ctx.font = 'bold 9px Arial'; for(let i = 0; i < labels.length; i++){ const w = wind[i]; if(w == null) continue; const windMph = Array.isArray(w) ? w[0] : w; const dirDeg = chart.data.windDir?.[i] ?? 0; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const barbLen = Math.min(windMph / 2.5, 8); ctx.save(); ctx.translate(px, baseY); ctx.rotate((dirDeg + 180) * Math.PI / 180); let strokeColor = '#22d3ee'; if(windMph >= 20) strokeColor = '#ef4444'; else if(windMph >= 12) strokeColor = '#f59e0b'; else if(windMph >= 7) strokeColor = '#eab308'; ctx.strokeStyle = strokeColor; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -barbLen); ctx.lineTo(0, barbLen); if(windMph >= 10){ ctx.moveTo(0, -barbLen); ctx.lineTo(2, -barbLen + 2); } if(windMph >= 20){ ctx.moveTo(0, -barbLen + 3); ctx.lineTo(2, -barbLen + 5); } ctx.stroke(); ctx.restore(); ctx.fillStyle = strokeColor; ctx.fillText(windMph.toFixed(0), px, baseY + 12); } ctx.restore(); } };
+const windBarbsPlugin = { id: 'windBarbs', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'barbs') return; const {ctx, chartArea, scales:{x, yTemp}} = chart; if(!x || !yTemp || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const baseY = chartArea.top + (chartArea.bottom - chartArea.top) * 0.10; ctx.save(); ctx.font = 'bold 9px Arial'; for(let i = 0; i < labels.length; i++){ const w = wind[i]; if(w == null) continue; const windMph = Array.isArray(w) ? w[0] : w; const dirDeg = chart.data.windDir?.[i] ?? 0; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const barbLen = Math.min(windMph / 2.5, 8); ctx.save(); ctx.translate(px, baseY); ctx.rotate((dirDeg + 180) * Math.PI / 180); let strokeColor = '#22d3ee'; if(windMph >= 20) strokeColor = '#ef4444'; else if(windMph >= 12) strokeColor = '#f59e0b'; else if(windMph >= 7) strokeColor = '#eab308'; ctx.strokeStyle = strokeColor; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -barbLen); ctx.lineTo(0, barbLen); if(windMph >= 10){ ctx.moveTo(0, -barbLen); ctx.lineTo(2, -barbLen + 2); } if(windMph >= 20){ ctx.moveTo(0, -barbLen + 3); ctx.lineTo(2, -barbLen + 5); } ctx.stroke(); ctx.restore(); ctx.fillStyle = strokeColor; ctx.fillText(displayWind(windMph).toFixed(0), px, baseY + 12); } ctx.restore(); } };
 
 // Wind Arrows plugin
-const windArrowsPlugin = { id: 'windArrows', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'arrows') return; const {ctx, chartArea, scales:{x, yTemp}} = chart; if(!x || !yTemp || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const directions = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']; const baseY = chartArea.top + (chartArea.bottom - chartArea.top) * 0.10; ctx.save(); ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for(let i = 0; i < labels.length; i++){ const w = wind[i]; if(w == null) continue; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const windMph = Array.isArray(w) ? w[0] : w; const dirDeg = (chart.data.windDir?.[i] ?? 0) / 45; const dirIdx = Math.round(dirDeg) % 8; const arrow = directions[dirIdx]; let arrowColor = '#22d3ee'; if(windMph >= 20) arrowColor = '#ef4444'; else if(windMph >= 12) arrowColor = '#f59e0b'; else if(windMph >= 7) arrowColor = '#eab308'; ctx.fillStyle = arrowColor; ctx.globalAlpha = 1.0; ctx.fillText(arrow, px, baseY); ctx.font = 'bold 9px Arial'; ctx.fillText(windMph.toFixed(0), px, baseY + 12); } ctx.restore(); } };
+const windArrowsPlugin = { id: 'windArrows', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'arrows') return; const {ctx, chartArea, scales:{x, yTemp}} = chart; if(!x || !yTemp || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const directions = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']; const baseY = chartArea.top + (chartArea.bottom - chartArea.top) * 0.10; ctx.save(); ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for(let i = 0; i < labels.length; i++){ const w = wind[i]; if(w == null) continue; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const windMph = Array.isArray(w) ? w[0] : w; const dirDeg = (chart.data.windDir?.[i] ?? 0) / 45; const dirIdx = Math.round(dirDeg) % 8; const arrow = directions[dirIdx]; let arrowColor = '#22d3ee'; if(windMph >= 20) arrowColor = '#ef4444'; else if(windMph >= 12) arrowColor = '#f59e0b'; else if(windMph >= 7) arrowColor = '#eab308'; ctx.fillStyle = arrowColor; ctx.globalAlpha = 1.0; ctx.fillText(arrow, px, baseY); ctx.font = 'bold 9px Arial'; ctx.fillText(displayWind(windMph).toFixed(0), px, baseY + 12); } ctx.restore(); } };
 
 // Wind Speed Color Overlay
 const windOverlayData = { mode: 'overlay', mphThresholds: [{threshold: 12, color: 'rgba(234, 179, 8, 0.08)'}, {threshold: 20, color: 'rgba(249, 115, 22, 0.12)'}, {threshold: 999, color: 'rgba(239, 68, 68, 0.15)'}] };
 
 // Wind Speed Line Labels Plugin
-const windSpeedLabelsPlugin = { id: 'windSpeedLabels', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'line') return; const {ctx, chartArea, scales:{x, yAccum}} = chart; if(!x || !yAccum || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const labelDates = labels.map(t=>t.substring(0,10)); const labelDatesList = labelDates; const indicesByDay={}; for(let i=0;i<labels.length;i++){ const d=labelDatesList[i]; (indicesByDay[d] ||= []).push(i); } const firstMinMaxWindByDay={}; for(const [d,idxs] of Object.entries(indicesByDay)){ if(!idxs||!idxs.length) continue; let minV=Infinity, maxV=-Infinity; for(const i of idxs){ const v=wind[i]; if(v!=null && (minV===Infinity || v<minV)) minV=v; if(v!=null && (maxV===-Infinity || v>maxV)) maxV=v; } if(minV===Infinity) continue; let minIdx=null, maxIdx=null; for(const i of idxs){ const v=wind[i]; if(minIdx===null && v===minV) minIdx=i; if(maxIdx===null && v===maxV) maxIdx=i; if(minIdx!==null && maxIdx!==null) break; } firstMinMaxWindByDay[d]={minIdx,maxIdx}; } ctx.save(); ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = isDark ? '#e5e7eb' : '#111827'; for(let i = 0; i < labels.length; i++){ const d = labelDatesList[i]; const fm = firstMinMaxWindByDay[d]; if(!fm) continue; const isMin = i===fm.minIdx; const isMax = i===fm.maxIdx; if(!isMin && !isMax) continue; const w = wind[i]; if(w == null) continue; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const py = yAccum.getPixelForValue((w / MAX_WIND_DISPLAY * (yAccum.max - yAccum.min)) + yAccum.min); const offsetY = isMin ? 12 : -12; ctx.fillText(`${w.toFixed(1)}\nMPH`, px, py + offsetY); } ctx.restore(); } };
+const windSpeedLabelsPlugin = { id: 'windSpeedLabels', afterDatasetsDraw(chart){ if(WIND_DISPLAY_MODE !== 'line') return; const {ctx, chartArea, scales:{x, yAccum}} = chart; if(!x || !yAccum || !chartArea) return; const labels = chart.data.labels || []; const wind = chart.data.windData || []; if(!wind.length) return; const labelDates = labels.map(t=>t.substring(0,10)); const labelDatesList = labelDates; const indicesByDay={}; for(let i=0;i<labels.length;i++){ const d=labelDatesList[i]; (indicesByDay[d] ||= []).push(i); } const firstMinMaxWindByDay={}; for(const [d,idxs] of Object.entries(indicesByDay)){ if(!idxs||!idxs.length) continue; let minV=Infinity, maxV=-Infinity; for(const i of idxs){ const v=wind[i]; if(v!=null && (minV===Infinity || v<minV)) minV=v; if(v!=null && (maxV===-Infinity || v>maxV)) maxV=v; } if(minV===Infinity) continue; let minIdx=null, maxIdx=null; for(const i of idxs){ const v=wind[i]; if(minIdx===null && v===minV) minIdx=i; if(maxIdx===null && v===maxV) maxIdx=i; if(minIdx!==null && maxIdx!==null) break; } firstMinMaxWindByDay[d]={minIdx,maxIdx}; } const windShown=[]; for(let i=0;i<labels.length;i++){ const d=labelDatesList[i]; const fm=firstMinMaxWindByDay[d]; if(!fm) continue; if(i!==fm.minIdx && i!==fm.maxIdx) continue; if(wind[i]==null) continue; windShown.push({i, px:x.getPixelForValue(i)}); } windShown.sort((a,b)=>a.px-b.px); const suppressedWind=new Set(); for(let k=0;k+1<windShown.length;k++){ if(windShown[k+1].px-windShown[k].px<32) suppressedWind.add(windShown[k].i); } ctx.save(); ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = isDark ? '#e5e7eb' : '#111827'; for(let i = 0; i < labels.length; i++){ const d = labelDatesList[i]; const fm = firstMinMaxWindByDay[d]; if(!fm) continue; const isMin = i===fm.minIdx; const isMax = i===fm.maxIdx; if(!isMin && !isMax) continue; const w = wind[i]; if(w == null) continue; if(suppressedWind.has(i)) continue; const px = x.getPixelForValue(i); if(px < chartArea.left || px > chartArea.right) continue; const py = yAccum.getPixelForValue((w / MAX_WIND_DISPLAY * (yAccum.max - yAccum.min)) + yAccum.min); const offsetY = isMin ? 12 : -12; ctx.fillText(`${displayWind(w).toFixed(1)} ${windUnit()}`, px, py + offsetY); } ctx.restore(); } };
 
 Chart.register(windBarbsPlugin, windArrowsPlugin, windBackgroundPlugin, windSpeedLabelsPlugin);
 
@@ -1325,11 +1336,11 @@ function buildChart(dataset){
       const totalSnow = snow.reduce((a,b)=>a+(Number(b)||0),0);
       const showSnowSection = (totalSnow > 0.0) || (minT < 34);
       const estHour = (h.temperatureF <= 32) ? ((h.precipIn||0) * getSnowRatio(h.temperatureF)) : 0;
-      const windSpd = h.windMph ? h.windMph.toFixed(1) : 'N/A';
+      const windSpd = h.windMph != null ? displayWind(h.windMph).toFixed(1) : 'N/A';
       const windDir = h.windDir ?? 'N/A';
       const timeLabel = formatTooltipTime(h.time);
-      const tempLabel = `${h.temperatureF.toFixed(1)}\u00B0F`;
-      const feels = (h.apparentF!=null) ? `${h.apparentF.toFixed(1)}\u00B0F` : 'N/A';
+      const tempLabel = h.temperatureF != null ? `${displayTemp(h.temperatureF).toFixed(1)}${tempUnit()}` : 'N/A';
+      const feels = (h.apparentF!=null) ? `${displayTemp(h.apparentF).toFixed(1)}${tempUnit()}` : 'N/A';
       const precipLabel = `${(h.precipIn||0).toFixed(1)} mm`;
       const chance = h.precipProb != null ? `${h.precipProb}%` : 'N/A';
       const aqiLabel = h.airQualityIndex != null ? `${Math.round(h.airQualityIndex)}${h.DataSource ? ` (${h.DataSource})` : ''}` : 'N/A';
@@ -1337,7 +1348,7 @@ function buildChart(dataset){
         <div style="font-weight:800;font-size:1.02rem;min-width:160px">${timeLabel}</div>
         <div style="display:flex;flex-direction:column;gap:4px">
           <div style="font-size:1.25rem;font-weight:900">${tempLabel} <span style="font-size:0.9rem;font-weight:600;margin-left:8px">Feels: ${feels}</span></div>
-          <div style="font-size:0.95rem;color:${isDark? '#d1d5db':'#374151'}">Precip: ${precipLabel} · Chance: ${chance} · Wind: ${windSpd} mph @ ${windDir}\u00B0 · AQI: ${aqiLabel}</div>
+          <div style="font-size:0.95rem;color:${isDark? '#d1d5db':'#374151'}">Precip: ${precipLabel} · Chance: ${chance} · Wind: ${windSpd} ${windUnit()} @ ${windDir}\u00B0 · AQI: ${aqiLabel}</div>
           <div style="font-size:0.92rem;color:${isDark? '#d1d5db':'#374151'}">Day Accum (Liquid): ${day.liquid.toFixed(1)} mm${showSnowSection? ` · Day Accum (Snow est): ${day.estSnow.toFixed(1)} mm`: ''}</div>
         </div>
       </div>`;
@@ -1372,14 +1383,18 @@ function buildChart(dataset){
         if(w > maxWind) maxWind = w;
       }
     }
-    if(minWind === Infinity) wr.textContent = '— MPH';
-    else wr.textContent = `${minWind.toFixed(1)}–${maxWind.toFixed(1)} MPH`;
+    if(minWind === Infinity) wr.textContent = `— ${windUnit().toUpperCase()}`;
+    else wr.textContent = `${displayWind(minWind).toFixed(1)}–${displayWind(maxWind).toFixed(1)} ${windUnit().toUpperCase()}`;
   }
 
   // Day min/max label selection per day
   const labelDates = labels.map(t=>t.substring(0,10)); const indicesByDay={}; for(let i=0;i<labels.length;i++){ const d=labelDates[i]; (indicesByDay[d] ||= []).push(i); }
   const firstMinMaxIndexByDay={}; for(const [d,idxs] of Object.entries(indicesByDay)){ if(!idxs||!idxs.length) continue; let minV=Infinity, maxV=-Infinity; for(const i of idxs){ const v=temps[i]; if(v<minV) minV=v; if(v>maxV) maxV=v; } let minIdx=null, maxIdx=null; for(const i of idxs){ const v=temps[i]; if(minIdx===null && v===minV) minIdx=i; if(maxIdx===null && v===maxV) maxIdx=i; if(minIdx!==null && maxIdx!==null) break; } firstMinMaxIndexByDay[d]={minIdx,maxIdx}; }
-  
+
+  // Suppress temp labels that would draw over the next label to the right
+  const suppressedTempLabelIndices = new Set();
+  { const cw=($('chartScroll')?.clientWidth||800); const ppx=cw/Math.max(1,labels.length); const mg=ppx>0?Math.ceil(26/ppx):3; const sl=[]; for(const fm of Object.values(firstMinMaxIndexByDay)){ if(fm.minIdx!=null) sl.push(fm.minIdx); if(fm.maxIdx!=null) sl.push(fm.maxIdx); } sl.sort((a,b)=>a-b); for(let k=0;k+1<sl.length;k++){ if(sl[k+1]-sl[k]<mg) suppressedTempLabelIndices.add(sl[k]); } }
+
   // Wind speed min/max by day
   const firstMinMaxWindByDay={}; for(const [d,idxs] of Object.entries(indicesByDay)){ if(!idxs||!idxs.length) continue; let minV=Infinity, maxV=-Infinity; for(const i of idxs){ const v=wind[i]; if(v!=null && (minV===Infinity || v<minV)) minV=v; if(v!=null && (maxV===-Infinity || v>maxV)) maxV=v; } if(minV===Infinity) continue; let minIdx=null, maxIdx=null; for(const i of idxs){ const v=wind[i]; if(minIdx===null && v===minV) minIdx=i; if(maxIdx===null && v===maxV) maxIdx=i; if(minIdx!==null && maxIdx!==null) break; } firstMinMaxWindByDay[d]={minIdx,maxIdx}; }
 
@@ -1419,7 +1434,7 @@ function buildChart(dataset){
   const baseDatasets = [
     { type:'bar', label:'Accumulation', data:scaledPrecip, yAxisID:'yAccum', backgroundColor:barColors, borderColor:barColors.map(()=>"#111827"), borderWidth:1, categoryPercentage:1.0, barPercentage:1.0, hidden: false, order: 10 },
     { type:'line', label:'Temperature', data:temps, yAxisID:'yTemp', borderColor:'#eab308', backgroundColor:'rgba(234,179,8,0.20)', tension:0.3, pointRadius:2, pointHoverRadius:3, order: 1,
-      datalabels:{ display:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'auto'; } const d=labelDates[i]; const fm=firstMinMaxIndexByDay[d]; if(!fm) return false; return i===fm.minIdx || i===fm.maxIdx; }, formatter:(v)=>`${Math.round(v)}\u00B0`, align:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'top'; } const fm=firstMinMaxIndexByDay[labelDates[i]]; return (!fm)?'top':(i===fm.minIdx?'bottom':'top'); }, offset:4, color: isDark ? '#e5e7eb' : '#111827', backgroundColor:'rgba(0,0,0,0)', borderWidth:0, clamp:true }
+      datalabels:{ display:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const visHrs=(SELECTED_VISIBLE_HOURS||0)>0?SELECTED_VISIBLE_HOURS:24; if(visHrs<=24) return true; const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'auto'; } const d=labelDates[i]; const fm=firstMinMaxIndexByDay[d]; if(!fm) return false; return (i===fm.minIdx || i===fm.maxIdx) && !suppressedTempLabelIndices.has(i); }, formatter:(v)=>`${Math.round(displayTemp(v))}\u00B0`, align:(c)=>{ const i=c.dataIndex; if(HOURLY_TEMP_LABELS_ENABLED){ const visHrs=(SELECTED_VISIBLE_HOURS||0)>0?SELECTED_VISIBLE_HOURS:24; if(visHrs<=24) return 'top'; const scroller=$('chartScroll'); const pxPerHr=(scroller&&(SELECTED_VISIBLE_HOURS||0)>0)?scroller.clientWidth/(SELECTED_VISIBLE_HOURS||24):0; if(pxPerHr>=28) return 'top'; } const fm=firstMinMaxIndexByDay[labelDates[i]]; return (!fm)?'top':(i===fm.minIdx?'bottom':'top'); }, offset:4, color: isDark ? '#e5e7eb' : '#111827', backgroundColor:'rgba(0,0,0,0)', borderWidth:0, clamp:true }
     },
     { type:'line', label:'Feels Like', data:apTemps, yAxisID:'yTemp', borderColor:'#f472b6', backgroundColor:'rgba(244,114,182,0.18)', tension:0.3, pointRadius:1.5, pointHoverRadius:2.5, hidden: !APPARENT_OVERLAY_ENABLED, order: 2 },
     { type:'line', label:'Chance of Precip', data:prob, yAxisID:'yProb', borderColor:'#3b82f6', backgroundColor:precipChanceFill, fill:true, tension:0.3, pointRadius:1.5, pointHoverRadius:2.5, order: 3 }
@@ -1503,13 +1518,13 @@ function buildChart(dataset){
                 ctx.dataset.yAxisID === "yTemp" &&
                 ctx.dataset.label === "Temperature"
               )
-                return `Temp: ${Math.round(h.temperatureF)}\u00B0`;
+                return `Temp: ${Math.round(displayTemp(h.temperatureF))}\u00B0`;
               if (
                 ctx.dataset.yAxisID === "yTemp" &&
                 ctx.dataset.label === "Feels Like"
               )
                 return h.apparentF != null
-                  ? `Feels Like: ${Math.round(h.apparentF)}\u00B0`
+                  ? `Feels Like: ${Math.round(displayTemp(h.apparentF))}\u00B0`
                   : "Feels Like: N/A";
               if (ctx.dataset.yAxisID === "yProb")
                 return `Chance: ${h.precipProb ?? "N/A"}%`;
@@ -1531,9 +1546,9 @@ function buildChart(dataset){
               if (!items || !items.length) return "";
               const i = items[0].dataIndex;
               const h = hourly[i];
-              const windSpd = h.windMph ? h.windMph.toFixed(1) : "N/A";
+              const windSpd = h.windMph != null ? displayWind(h.windMph).toFixed(1) : "N/A";
               const windDir = h.windDir ?? "N/A";
-              return [`Wind: ${windSpd} mph`];
+              return [`Wind: ${windSpd} ${windUnit()}`];
             },
           },
         },
@@ -1558,14 +1573,14 @@ function buildChart(dataset){
           max: yMax,
           ticks: {
             color: isDark ? "#e5e7eb" : "#111827",
-            callback: (v) => `${v}°`,
+            callback: (v) => `${Math.round(displayTemp(v))}°`,
           },
           grid: {
             color: isDark ? "rgba(55,65,81,0.5)" : "rgba(209,213,219,0.7)",
           },
           title: {
             display: !hideChartYAxis,
-            text: "Temperature (F)",
+            text: UNITS_METRIC ? "Temperature (C)" : "Temperature (F)",
             color: isDark ? "#e5e7eb" : "#111827",
           },
         },
@@ -1676,6 +1691,7 @@ function ensureAppMenu(){
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mHourlyTempLabels"> Hourly Temp Labels</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mWindLine"> Wind Speed Line</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mAirQualityIndex"> Air Quality Index</label>
+  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mMetricUnits"> °C / kph</label>
   <button id="mChartHeight" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Chart Height: Tall</button>
   <div id="mLocationsSection" style="margin:8px 0;border-top:1px solid rgba(107,114,128,0.35);border-bottom:1px solid rgba(107,114,128,0.35);padding:8px 0">
     <div style="font-weight:700;user-select:none">Locations</div>
@@ -1714,6 +1730,8 @@ function ensureAppMenu(){
   if(mHourlyTempLabels){ mHourlyTempLabels.checked = HOURLY_TEMP_LABELS_ENABLED; mHourlyTempLabels.addEventListener('change', ()=>{ toggleHourlyTempLabels(); mHourlyTempLabels.checked=HOURLY_TEMP_LABELS_ENABLED; /* keep menu open */ }); }
   if(mWindLine){ mWindLine.checked = WIND_SPEED_LINE_ENABLED; mWindLine.addEventListener('change', ()=>{ toggleWindSpeedLine(); mWindLine.checked=WIND_SPEED_LINE_ENABLED; /* keep menu open */ }); }
   if(mAqi){ mAqi.checked = AIR_QUALITY_INDEX_ENABLED; mAqi.addEventListener('change', ()=>{ toggleAirQualityIndex(); mAqi.checked=AIR_QUALITY_INDEX_ENABLED; /* keep menu open */ }); }
+  const mMetricUnits=$("mMetricUnits");
+  if(mMetricUnits){ mMetricUnits.checked = UNITS_METRIC; mMetricUnits.addEventListener('change', ()=>{ toggleMetricUnits(); mMetricUnits.checked=UNITS_METRIC; /* keep menu open */ }); }
   if(mHeight){ updateChartHeightButtonLabel(); mHeight.addEventListener('click', ()=>{ toggleChartHeight(); /* keep menu open */ }); }
   const mWeatherModel=$("mWeatherModel");
   if(mWeatherModel){ mWeatherModel.value = WEATHER_MODEL; mWeatherModel.addEventListener('change', ()=>{ setWeatherModel(mWeatherModel.value); /* keep menu open */ }); }
@@ -1941,15 +1959,15 @@ function showWeatherData(){
   const H=ds.hourly; const cols=H.map(h=>h.time);
   const fields=[
     { label:'Weather', html:h=>`<span style="font-size:18px;line-height:1">${getWeatherSymbol(h)}</span>`, copy:h=>getWeatherSymbol(h), align:'center' },
-    { label:'Temp (\u00B0F)', html:h=>h.temperatureF!=null? h.temperatureF.toFixed(1):'N/A', copy:h=>h.temperatureF!=null? h.temperatureF.toFixed(1):'N/A', bg:h=>h.temperatureF!=null?TempColorBarPlugin.colorAtTemp(h.temperatureF):'', color:h=>h.temperatureF!=null?'#111827':'' },
-    { label:'Feels Like (\u00B0F)', html:h=>h.apparentF!=null? h.apparentF.toFixed(1):'N/A', copy:h=>h.apparentF!=null? h.apparentF.toFixed(1):'N/A' },
+    { label:`Temp (${tempUnit()})`, html:h=>h.temperatureF!=null? displayTemp(h.temperatureF).toFixed(1):'N/A', copy:h=>h.temperatureF!=null? displayTemp(h.temperatureF).toFixed(1):'N/A', bg:h=>h.temperatureF!=null?TempColorBarPlugin.colorAtTemp(h.temperatureF):'', color:h=>h.temperatureF!=null?'#111827':'' },
+    { label:`Feels Like (${tempUnit()})`, html:h=>h.apparentF!=null? displayTemp(h.apparentF).toFixed(1):'N/A', copy:h=>h.apparentF!=null? displayTemp(h.apparentF).toFixed(1):'N/A' },
     { label:'Chance (%)', html:h=>h.precipProb!=null? h.precipProb:'N/A', copy:h=>h.precipProb!=null? h.precipProb:'N/A' },
     { label:'AQI', html:h=>h.airQualityIndex!=null? Math.round(h.airQualityIndex):'N/A', copy:h=>h.airQualityIndex!=null? Math.round(h.airQualityIndex):'N/A', bg:h=>h.airQualityIndex!=null?getAqiHazardColor(h.airQualityIndex):'', color:h=>getAqiTextColor(h.airQualityIndex) },
     { label:'Precip (mm)', html:h=>h.precipIn!=null? h.precipIn.toFixed(1):'0.0', copy:h=>h.precipIn!=null? h.precipIn.toFixed(1):'0.0' },
     { label:'Rain (mm)', html:h=>h.rainIn!=null? h.rainIn.toFixed(1):'0.0', copy:h=>h.rainIn!=null? h.rainIn.toFixed(1):'0.0' },
     { label:'Snow (mm)', html:h=>h.snowIn!=null? h.snowIn.toFixed(1):'0.0', copy:h=>h.snowIn!=null? h.snowIn.toFixed(1):'0.0' },
     { label:'Precip Type', html:h=>escapeHtml(h.precipType??'none'), copy:h=>h.precipType??'none' },
-    { label:'Wind (mph)', html:h=>h.windMph!=null? h.windMph.toFixed(1):'N/A', copy:h=>h.windMph!=null? h.windMph.toFixed(1):'N/A' },
+    { label:`Wind (${windUnit()})`, html:h=>h.windMph!=null? displayWind(h.windMph).toFixed(1):'N/A', copy:h=>h.windMph!=null? displayWind(h.windMph).toFixed(1):'N/A' },
     { label:'Wind Dir', html:h=>formatWindArrow(h.windDir, h.windMph).html, copy:h=>formatWindArrow(h.windDir, h.windMph).text, align:'center' }
   ];
   // Add Copy button
@@ -2377,6 +2395,7 @@ function toggleChartHeight(){
 }
 function toggleApparent(){ APPARENT_OVERLAY_ENABLED = !APPARENT_OVERLAY_ENABLED; localStorage.setItem(FEELS_LIKE_LINE_STORAGE_KEY, JSON.stringify(APPARENT_OVERLAY_ENABLED)); if(currentDataset) buildChart(currentDataset); }
 function toggleHourlyTempLabels(){ HOURLY_TEMP_LABELS_ENABLED = !HOURLY_TEMP_LABELS_ENABLED; localStorage.setItem(HOURLY_TEMP_LABELS_STORAGE_KEY, JSON.stringify(HOURLY_TEMP_LABELS_ENABLED)); if(currentDataset) buildChart(currentDataset); }
+function toggleMetricUnits(){ UNITS_METRIC = !UNITS_METRIC; localStorage.setItem(UNITS_STORAGE_KEY, UNITS_METRIC ? 'metric' : 'imperial'); if(currentDataset) buildChart(currentDataset); }
 function updateScrollScaleVisibility(){ }
 function scrollToClickedPoint(){ if(lastClickedIndex==null) return; requestAnimationFrame(()=>{ const scroller=$('chartScroll'); if(!chart||!scroller) return; const px=chart.scales?.x?.getPixelForValue(lastClickedIndex); if(px==null||isNaN(px)) return; scroller.scrollLeft=px-scroller.clientWidth/2; }); }
 function ensureScrollScaleSlider(){ const slider=$("mainScrollScale"); const valueSpan=$("mainScrollScaleValue"); if(!slider) return; if(valueSpan && !valueSpan.textContent) valueSpan.textContent='24h'; slider.addEventListener('input', ()=>{ const totalVisibleHours=parseInt(slider.dataset.visibleHoursTotal || '', 10) || chart?.data?.labels?.length || parseInt(slider.max, 10) || 24; const maxVisibleHours=getVisibleHoursBounds(totalVisibleHours).maxHours; const desiredVisibleHours=getVisibleHoursFromStopIndex(parseFloat(slider.value), totalVisibleHours); SELECTED_VISIBLE_HOURS=desiredVisibleHours; setVisibleHoursSliderValue(slider, desiredVisibleHours, totalVisibleHours); updateVisibleHoursDisplay(valueSpan, desiredVisibleHours, maxVisibleHours); const wantsFit=desiredVisibleHours >= maxVisibleHours; if(wantsFit){ LAYOUT_MODE='fit'; updateLayoutButtonLabel(); const mLay=$("mLayout"); if(mLay) mLay.checked=false; } else if(LAYOUT_MODE==='fit'){ LAYOUT_MODE='scroll'; updateLayoutButtonLabel(); const mLay=$("mLayout"); if(mLay) mLay.checked=true; }
@@ -2780,7 +2799,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.81`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.82`; } catch(e){ console.warn(e); }
   
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
   populateQuickSelectSorted(); ensureGPSButton(); initCityTitleTooltip(); initLocationSearch();
@@ -2894,7 +2913,7 @@ const WEATHER_MODEL_DETAILS = {
   gfs_seamless: { agency:'NOAA (USA)', coverage:'Global, with hourly HRRR refresh over the US/Canada', detail:'Global Forecast System combined with the rapid-refresh HRRR model. ~13 km resolution globally, ~3 km over North America. Updated every 6 hours (HRRR hourly).' },
   ecmwf_ifs025: { agency:'ECMWF (European Union)', coverage:'Global', detail:'European Centre for Medium-Range Weather Forecasts IFS model at 0.25\u00b0 (~25 km) resolution. Widely regarded as one of the most accurate global models. Updated every 6 hours.' },
   icon_seamless: { agency:'DWD (Germany)', coverage:'Global, Europe, and Central Europe', detail:'Deutscher Wetterdienst ICON model, blending global (~11 km), European (~7 km), and Central European D2 (~2 km) domains. Updated every 3-6 hours.' },
-  openweathermap: { agency:'OpenWeatherMap', coverage:'Global', detail:'OpenWeatherMap One Call forecast. PEVcast converts its metric response to the same °F, mm, and mph units used by the other forecast choices.' }
+  openweathermap: { agency:'OpenWeatherMap', coverage:'Global', detail:'OpenWeatherMap One Call forecast. PEVcast converts its metric response to match the display units selected in the menu.' }
 };
 
 async function showWeatherSourcesDialog(){
@@ -3543,6 +3562,7 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
+
 
 
 
