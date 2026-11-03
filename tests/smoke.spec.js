@@ -25,6 +25,20 @@ test('PEVcast homepage renders the main controls', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 });
 
+test('Quick Select refresh removes stale Saved headings above Recent', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    writeRecentSearch({ name: 'Recent Test', lat: 1, lon: 2 });
+    populateQuickSelectSorted();
+    populateQuickSelectSorted();
+  });
+
+  await expect(page.locator('#quickSelect optgroup')).toHaveCount(2);
+  await expect(page.locator('#quickSelect optgroup').nth(0)).toHaveAttribute('label', 'Recent');
+  await expect(page.locator('#quickSelect optgroup').nth(1)).toHaveAttribute('label', 'Saved');
+  await expect(page.locator('#quickSelect optgroup[label="Recent"] option')).toHaveText('Recent Test');
+});
+
 test('location search opens a focused dialog and returns DC suggestions', async ({ page }) => {
   await page.route('https://geocoding-api.open-meteo.com/**', async (route) => {
     const url = new URL(route.request().url());

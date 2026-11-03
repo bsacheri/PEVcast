@@ -1,4 +1,4 @@
-// app.js @version 7.12.82
+// app.js @version 7.12.91
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.82'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '10/30/2026 3:31 PM';
+(function(){ try{ window.APP_VERSION='7.12.91'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '11/03/2026 12:20 AM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -442,10 +442,23 @@ function getOpenWeatherMapApiKey(){
   return String(window.PEVCAST_CONFIG?.OPENWEATHERMAP_API_KEY || window.OPENWEATHERMAP_API_KEY || '').trim();
 }
 
-function formatOpenWeatherTime(unixSeconds, timezoneOffsetSeconds){
+function formatOpenWeatherTime(unixSeconds, timezoneOffsetSeconds, timezone){
+  if(timezone && Number.isFinite(Number(unixSeconds))){
+    try{
+      const parts = new Intl.DateTimeFormat('en-CA', {timeZone:timezone, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(new Date(Number(unixSeconds) * 1000));
+      const value = Object.fromEntries(parts.map(part=>[part.type, part.value]));
+      return `${value.year}-${value.month}-${value.day}T${value.hour}:${value.minute}`;
+    }catch(error){ console.warn('Invalid OpenWeatherMap timezone:', error); }
+  }
   const date = new Date((Number(unixSeconds) + Number(timezoneOffsetSeconds || 0)) * 1000);
   if(Number.isNaN(date.getTime())) return null;
   return date.toISOString().substring(0, 16);
+}
+
+function getOpenWeatherRideAmount(hour, field){
+  if(!Object.prototype.hasOwnProperty.call(hour, field)) return 0;
+  const amount = hour[field]?.['1h'];
+  return amount == null ? null : Number(amount);
 }
 
 function buildDataFromOpenWeatherMap(apiData){
@@ -454,25 +467,28 @@ function buildDataFromOpenWeatherMap(apiData){
     const rainMm = Number(hour.rain?.['1h'] ?? hour.rain?.['3h'] ?? 0);
     const snowMm = Number(hour.snow?.['1h'] ?? hour.snow?.['3h'] ?? 0);
     return {
-      time: formatOpenWeatherTime(hour.dt, offset),
-      temperatureC: Number(hour.temp),
-      apparentC: Number(hour.feels_like),
+      time: formatOpenWeatherTime(hour.dt, offset, apiData.timezone),
+      epochMs: Number(hour.dt) * 1000,
+      temperatureC: hour.temp == null ? null : Number(hour.temp),
+      apparentC: hour.feels_like == null ? null : Number(hour.feels_like),
       precipitationMm: rainMm + snowMm,
       rainMm,
       snowMm,
-      windMph: Number(hour.wind_speed) * 2.236936,
+      windMph: hour.wind_speed == null ? null : Number(hour.wind_speed) * 2.236936,
       windDirection: Number(hour.wind_deg),
-      precipitationProbability: hour.pop != null ? Number(hour.pop) * 100 : null
+      precipitationProbability: hour.pop != null ? Number(hour.pop) * 100 : null,
+      rideRainMm: getOpenWeatherRideAmount(hour, 'rain'),
+      rideSnowMm: getOpenWeatherRideAmount(hour, 'snow')
     };
   });
   const daily = (apiData.daily || []).map(day => ({
-    date: formatOpenWeatherTime(day.dt, offset)?.substring(0, 10),
+    date: formatOpenWeatherTime(day.dt, offset, apiData.timezone)?.substring(0, 10),
     highC: Number(day.temp?.max),
     lowC: Number(day.temp?.min),
     precipitationMm: Number(day.rain || 0) + Number(day.snow || 0),
     snowMm: Number(day.snow || 0),
-    sunrise: formatOpenWeatherTime(day.sunrise, offset),
-    sunset: formatOpenWeatherTime(day.sunset, offset)
+    sunrise: formatOpenWeatherTime(day.sunrise, offset, apiData.timezone),
+    sunset: formatOpenWeatherTime(day.sunset, offset, apiData.timezone)
   }));
   return {
     hourly: {
@@ -484,7 +500,10 @@ function buildDataFromOpenWeatherMap(apiData){
       snowfall: hourly.map(hour => hour.snowMm),
       wind_speed_10m: hourly.map(hour => hour.windMph),
       wind_direction_10m: hourly.map(hour => hour.windDirection),
-      precipitation_probability: hourly.map(hour => hour.precipitationProbability)
+      precipitation_probability: hourly.map(hour => hour.precipitationProbability),
+      ride_rain_mm: hourly.map(hour => hour.rideRainMm),
+      ride_snow_mm: hourly.map(hour => hour.rideSnowMm),
+      epoch_ms: hourly.map(hour => hour.epochMs)
     },
     daily: {
       time: daily.map(day => day.date),
@@ -495,6 +514,8 @@ function buildDataFromOpenWeatherMap(apiData){
       sunrise: daily.map(day => day.sunrise),
       sunset: daily.map(day => day.sunset)
     },
+    timezone: apiData.timezone,
+    ridePrecipConvention: 'current',
     _fetchedAt: apiData._fetchedAt,
     generationtime_ms: null
   };
@@ -739,7 +760,7 @@ async function fetchForecastLive(lat, lon, pastDaysParam=0, model=WEATHER_MODEL)
     return buildDataFromOpenWeatherMap(data);
   }
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-    + `&hourly=temperature_2m,apparent_temperature,precipitation,rain,snowfall,wind_speed_10m,wind_direction_10m,precipitation_probability`
+    + `&hourly=temperature_2m,apparent_temperature,precipitation,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,precipitation_probability`
     + `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,sunrise,sunset`
     + `&timezone=auto&forecast_days=16&wind_speed_unit=mph&precipitation_unit=mm`
     + (pastDaysParam > 0 ? `&past_days=${pastDaysParam}` : '&past_hours=4')
@@ -888,10 +909,13 @@ function buildDataFromLive(apiData, airQualityData=null){
     const windMph = hourly.wind_speed_10m[i];
     const windDir = hourly.wind_direction_10m[i];
     const precipProb = hourly.precipitation_probability ? hourly.precipitation_probability[i] : null;
+    const rideRainMm = hourly.ride_rain_mm ? hourly.ride_rain_mm[i] :
+      (Number.isFinite(rainIn) && Number.isFinite(hourly.showers?.[i]) ? rainIn + hourly.showers[i] : null);
+    const rideSnowMm = hourly.ride_snow_mm ? hourly.ride_snow_mm[i] : snowIn;
     const airQualityIndex = aqiByTime[t] ?? null;
     const DataSource = airQualityIndex != null ? (aqiSourceByTime[t] || null) : null;
     const precipType = snowIn > 0 ? 'snow' : (rainIn > 0 ? 'rain' : 'none');
-    return { time: t, temperatureF: tempF, apparentF, precipIn, rainIn, snowIn, precipType, windMph, windDir, precipProb, airQualityIndex, DataSource };
+    return { time: t, epochMs: hourly.epoch_ms?.[i] ?? null, temperatureF: tempF, apparentF, precipIn, rainIn, snowIn, precipType, windMph, windDir, precipProb, rideRainMm, rideSnowMm, airQualityIndex, DataSource };
   });
   const dailyArr = daily.time.map((d, i) => ({
     date: d,
@@ -906,7 +930,7 @@ function buildDataFromLive(apiData, airQualityData=null){
     hourlyArr.pop();
   }
   const aqiSources = [...new Set(hourlyArr.map(h=>h.DataSource).filter(Boolean))];
-  return { hourly: hourlyArr, daily: dailyArr, fetchedAt: apiData._fetchedAt || null, generationtimeMs: apiData.generationtime_ms ?? null, aqiMeta:{ sources:aqiSources, airNow:airQualityData?.airNow||null, fallbackReason:airQualityData?.fallbackReason||null } };
+  return { hourly: hourlyArr, daily: dailyArr, timezone: apiData.timezone || null, ridePrecipConvention: apiData.ridePrecipConvention || 'preceding', fetchedAt: apiData._fetchedAt || null, generationtimeMs: apiData.generationtime_ms ?? null, aqiMeta:{ sources:aqiSources, airNow:airQualityData?.airNow||null, fallbackReason:airQualityData?.fallbackReason||null } };
 }
 
 // ---------- Utility: Snow Ratio ----------
@@ -1099,7 +1123,7 @@ const StickyYAxisOverlay = {
     for(const tick of (scale.ticks||[])){
       const py=scale.getPixelForValue(tick.value);
       if(py>=scale.top && py<=scale.bottom){
-        const label=`${tick.value}°`;
+        const label=`${Math.round(displayTemp(tick.value))}°`;
         const y=top+(py-scale.top);
         ctx.strokeText(label, xLabel, y);
         ctx.fillText(label, xLabel, y);
@@ -1237,7 +1261,15 @@ function resizeChartForCurrentLayout(){
 function buildChart(dataset){
   currentDataset = dataset; const ctx=$("weatherChart").getContext('2d'); if(chart) chart.destroy();
   clearTimeout(mobileTooltipTimer);
-  const fullHourly = dataset.hourly||[]; const fullLabels = fullHourly.map(h=>h.time); const nowIdxFull = findNowIndex(fullLabels);
+  const fullHourly = dataset.hourly||[]; const fullLabels = fullHourly.map(h=>h.time);
+  const forecastEpochs = dataset.timezone ? RideCore.resolveHours(fullHourly, dataset.timezone) : null;
+  const currentTime = Date.now();
+  let nowIdxFull = findNowIndex(fullLabels);
+  if(forecastEpochs?.some(Number.isFinite)){
+    let index = -1;
+    for(let i=0;i<forecastEpochs.length;i++){ if(Number.isFinite(forecastEpochs[i]) && forecastEpochs[i]<=currentTime) index=i; }
+    nowIdxFull = index >= 0 ? index : 0;
+  }
   updateSunTimesForNow(dataset.daily||[], fullLabels, nowIdxFull, dataset.fetchedAt);
 
   let startIdx, endIdx;
@@ -1265,7 +1297,13 @@ function buildChart(dataset){
   const windDir= hourly.map(h=>h.windDir ?? 0);
   const aqi    = hourly.map(h=>h.airQualityIndex ?? null);
   const nowIdxVisible = nowIdxFull - startIdx;
-  const nowPositionVisible = getCurrentTimePosition(labels);
+  const currentEpoch = forecastEpochs?.[nowIdxFull];
+  const nowPositionVisible = Number.isFinite(currentEpoch) && currentTime >= currentEpoch && currentTime < currentEpoch + RideCore.HOUR
+    ? nowIdxVisible + (currentTime-currentEpoch)/RideCore.HOUR : getCurrentTimePosition(labels);
+  const rideResult = rideSettings.enabled && pastDays === 0 ? RideCore.calculate(dataset, rideSettings, currentTime) : null;
+  syncRideUpdates();
+  if(rideSettings.enabled) ensureRideImage();
+  updateRideLegend(dataset, pastDays > 0 ? {windows:[], days:{}, warning:'Riding windows show future forecasts only.'} : rideResult, startIdx, endIdx);
 
   applyLayout(labels);
 
@@ -1615,6 +1653,7 @@ function buildChart(dataset){
       ChartDataLabels,
       hourTicksPlugin,
       TempColorBarPlugin,
+      rideWindowsPlugin,
       pastHoursHatchingPlugin,
       ...(rangeState !== 24 ? [dayLabelsPlugin] : []),
       ...(WIND_DISPLAY_MODE === "barbs" ? [windBarbsPlugin] : []),
@@ -1622,6 +1661,9 @@ function buildChart(dataset){
       ...(WIND_DISPLAY_MODE === "overlay" ? [windBackgroundPlugin] : []),
     ],
   });
+  chart.$rideResult = rideResult;
+  chart.$rideStartIndex = startIdx;
+  if(rideResult) chart.update('none');
 
   // Render external gradients
   try{ DomColorBar.render(chart); }catch{}
@@ -1691,7 +1733,8 @@ function ensureAppMenu(){
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mHourlyTempLabels"> Hourly Temp Labels</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mWindLine"> Wind Speed Line</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mAirQualityIndex"> Air Quality Index</label>
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mMetricUnits"> °C / kph</label>
+  <button id="mRideOptions" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Ideal Riding Options</button>
+  <button id="mUnitsToggle" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Units shown as: °F / mph</button>
   <button id="mChartHeight" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Chart Height: Tall</button>
   <div id="mLocationsSection" style="margin:8px 0;border-top:1px solid rgba(107,114,128,0.35);border-bottom:1px solid rgba(107,114,128,0.35);padding:8px 0">
     <div style="font-weight:700;user-select:none">Locations</div>
@@ -1730,12 +1773,13 @@ function ensureAppMenu(){
   if(mHourlyTempLabels){ mHourlyTempLabels.checked = HOURLY_TEMP_LABELS_ENABLED; mHourlyTempLabels.addEventListener('change', ()=>{ toggleHourlyTempLabels(); mHourlyTempLabels.checked=HOURLY_TEMP_LABELS_ENABLED; /* keep menu open */ }); }
   if(mWindLine){ mWindLine.checked = WIND_SPEED_LINE_ENABLED; mWindLine.addEventListener('change', ()=>{ toggleWindSpeedLine(); mWindLine.checked=WIND_SPEED_LINE_ENABLED; /* keep menu open */ }); }
   if(mAqi){ mAqi.checked = AIR_QUALITY_INDEX_ENABLED; mAqi.addEventListener('change', ()=>{ toggleAirQualityIndex(); mAqi.checked=AIR_QUALITY_INDEX_ENABLED; /* keep menu open */ }); }
-  const mMetricUnits=$("mMetricUnits");
-  if(mMetricUnits){ mMetricUnits.checked = UNITS_METRIC; mMetricUnits.addEventListener('change', ()=>{ toggleMetricUnits(); mMetricUnits.checked=UNITS_METRIC; /* keep menu open */ }); }
+  const mUnitsToggle=$("mUnitsToggle");
+  if(mUnitsToggle){ updateUnitsToggleLabel(); mUnitsToggle.addEventListener('click', ()=>{ toggleMetricUnits(); /* keep menu open */ }); }
   if(mHeight){ updateChartHeightButtonLabel(); mHeight.addEventListener('click', ()=>{ toggleChartHeight(); /* keep menu open */ }); }
   const mWeatherModel=$("mWeatherModel");
   if(mWeatherModel){ mWeatherModel.value = WEATHER_MODEL; mWeatherModel.addEventListener('change', ()=>{ setWeatherModel(mWeatherModel.value); /* keep menu open */ }); }
   $("mCompareModels")?.addEventListener('click', ()=>{ showCompareModels(); closeMenu(); });
+  $("mRideOptions")?.addEventListener('click', ()=>{ closeMenu(); showRideOptionsDialog(btn); });
   syncGpsDefaultCheckbox();
   $("mSaveDefaultLocation")?.addEventListener('click', ()=>{ saveCurrentLocationAsDefault(); /* keep menu open */ });
   $("mGpsDefault")?.addEventListener('change', (e)=>{ saveGpsDefault(!!e.target.checked); /* keep menu open */ });
@@ -1800,6 +1844,8 @@ function isVisibleOverlay(el){
 }
 function closeTransientSurfaceForBack(){
   let closed=false;
+  const rideDialog=$("rideOptionsDialog");
+  if(isVisibleOverlay(rideDialog)){ closeRideDialog(); return true; }
   closed = closeAppMenuFromBack() || closed;
   const dataModal=$("dataModal");
   if(isVisibleOverlay(dataModal)){ dataModal.style.display='none'; closed=true; }
@@ -2384,6 +2430,7 @@ function toggleRange(){
 function toggleLayout(){ LAYOUT_MODE = (LAYOUT_MODE==='fit')?'scroll':'fit'; updateLayoutButtonLabel(); if(currentDataset) buildChart(currentDataset); }
 function updateLayoutButtonLabel(){ const btn = $('layoutToggle'); if(btn) btn.textContent = (LAYOUT_MODE==='scroll') ? 'Layout: Scroll' : 'Layout: Fit'; }
 function updateChartHeightButtonLabel(){ const btn=$('mChartHeight'); if(btn) btn.textContent=`Chart Height: ${CHART_HEIGHT_MODE}`; }
+function updateUnitsToggleLabel(){ const btn=$('mUnitsToggle'); if(btn) btn.textContent=UNITS_METRIC ? 'Units shown as: °C / kph' : 'Units shown as: °F / mph'; }
 function toggleChartHeight(){
   const idx=CHART_HEIGHT_MODES.indexOf(CHART_HEIGHT_MODE);
   CHART_HEIGHT_MODE=CHART_HEIGHT_MODES[(idx+1)%CHART_HEIGHT_MODES.length] || 'Tall';
@@ -2395,7 +2442,7 @@ function toggleChartHeight(){
 }
 function toggleApparent(){ APPARENT_OVERLAY_ENABLED = !APPARENT_OVERLAY_ENABLED; localStorage.setItem(FEELS_LIKE_LINE_STORAGE_KEY, JSON.stringify(APPARENT_OVERLAY_ENABLED)); if(currentDataset) buildChart(currentDataset); }
 function toggleHourlyTempLabels(){ HOURLY_TEMP_LABELS_ENABLED = !HOURLY_TEMP_LABELS_ENABLED; localStorage.setItem(HOURLY_TEMP_LABELS_STORAGE_KEY, JSON.stringify(HOURLY_TEMP_LABELS_ENABLED)); if(currentDataset) buildChart(currentDataset); }
-function toggleMetricUnits(){ UNITS_METRIC = !UNITS_METRIC; localStorage.setItem(UNITS_STORAGE_KEY, UNITS_METRIC ? 'metric' : 'imperial'); if(currentDataset) buildChart(currentDataset); }
+function toggleMetricUnits(){ UNITS_METRIC = !UNITS_METRIC; localStorage.setItem(UNITS_STORAGE_KEY, UNITS_METRIC ? 'metric' : 'imperial'); updateUnitsToggleLabel(); if(currentDataset) buildChart(currentDataset); }
 function updateScrollScaleVisibility(){ }
 function scrollToClickedPoint(){ if(lastClickedIndex==null) return; requestAnimationFrame(()=>{ const scroller=$('chartScroll'); if(!chart||!scroller) return; const px=chart.scales?.x?.getPixelForValue(lastClickedIndex); if(px==null||isNaN(px)) return; scroller.scrollLeft=px-scroller.clientWidth/2; }); }
 function ensureScrollScaleSlider(){ const slider=$("mainScrollScale"); const valueSpan=$("mainScrollScaleValue"); if(!slider) return; if(valueSpan && !valueSpan.textContent) valueSpan.textContent='24h'; slider.addEventListener('input', ()=>{ const totalVisibleHours=parseInt(slider.dataset.visibleHoursTotal || '', 10) || chart?.data?.labels?.length || parseInt(slider.max, 10) || 24; const maxVisibleHours=getVisibleHoursBounds(totalVisibleHours).maxHours; const desiredVisibleHours=getVisibleHoursFromStopIndex(parseFloat(slider.value), totalVisibleHours); SELECTED_VISIBLE_HOURS=desiredVisibleHours; setVisibleHoursSliderValue(slider, desiredVisibleHours, totalVisibleHours); updateVisibleHoursDisplay(valueSpan, desiredVisibleHours, maxVisibleHours); const wantsFit=desiredVisibleHours >= maxVisibleHours; if(wantsFit){ LAYOUT_MODE='fit'; updateLayoutButtonLabel(); const mLay=$("mLayout"); if(mLay) mLay.checked=false; } else if(LAYOUT_MODE==='fit'){ LAYOUT_MODE='scroll'; updateLayoutButtonLabel(); const mLay=$("mLayout"); if(mLay) mLay.checked=true; }
@@ -2578,7 +2625,7 @@ async function reverseGeocode(lat, lon){
 // ---------- Quick Select + GPS ----------
 function populateQuickSelectSorted(){
   const select=$("quickSelect"); if(!select) return;
-  for(let i=select.options.length-1;i>=1;i--) select.remove(i);
+  while(select.children.length > 1) select.lastElementChild.remove();
   const recent=readRecentSearches();
   if(recent.length){
     const grp=document.createElement('optgroup'); grp.label='Recent';
@@ -2787,7 +2834,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   
   // Register service worker for PWA support (offline app shell caching)
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
       .then(registration => {
         console.log('[PWA] Service worker registered:', registration);
         swRegistration = registration;
@@ -2799,7 +2846,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.82`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.91`; } catch(e){ console.warn(e); }
   
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
   populateQuickSelectSorted(); ensureGPSButton(); initCityTitleTooltip(); initLocationSearch();
@@ -3016,7 +3063,7 @@ function getRangeShortLabel(){
 function getSnapshotLegendEntries(){
   if(!chart?.data?.datasets) return [];
   const aqiColors = ['#22c55e','#eab308','#f97316','#ef4444','#8b5cf6','#7f1d1d'];
-  return chart.data.datasets.map((dataset, index)=>{
+  const entries = chart.data.datasets.map((dataset, index)=>{
     const visible = typeof chart.isDatasetVisible === 'function'
       ? chart.isDatasetVisible(index)
       : dataset.hidden !== true;
@@ -3033,6 +3080,11 @@ function getSnapshotLegendEntries(){
       dash: Array.isArray(dataset.borderDash) ? dataset.borderDash : []
     };
   }).filter(Boolean);
+  if(rideSettings.enabled && chart.$rideResult){
+    entries.push({label:'Ideal riding (I)', type:'bar', colors:['#22c55e'], dash:[]});
+    entries.push({label:'Good riding (G)', type:'bar', colors:['#fbbf24'], dash:[]});
+  }
+  return entries;
 }
 function snapshotColorStrings(value){
   const values = Array.isArray(value) ? value : [value];
@@ -3562,7 +3614,6 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
-
 
 
 

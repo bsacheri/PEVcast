@@ -1,24 +1,29 @@
 // Service Worker for PEVcast PWA
 // Caching strategy: Cache-first for app shell; Network-first for data
 
-const CACHE_VERSION = 'vhtml-7.12.45-css-7.12.42-js-7.12.82';
+const CACHE_VERSION = 'vhtml-7.12.54-css-7.12.51-js-7.12.91';
 const CACHE_NAME = `pevcast-${CACHE_VERSION}`;
 
 // Assets to cache on install (app shell)
 const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
-  '/chart-compare.html',
-  '/app.js',
-  '/styles.css',
-  '/manifest.json',
-  '/version.json',
+  './',
+  'index.html',
+  'chart-compare.html',
+  'app.js',
+  'styles.css',
+  'manifest.json',
+  'version.json',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js',
   'https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg'
-];
+  'icons/icon-192.svg',
+  'icons/icon-512.svg'
+].map(asset => new URL(asset, self.registration.scope).href);
+ASSETS_TO_CACHE.push(
+  new URL('ride-core.js', self.registration.scope).href,
+  new URL('ride-ui.js', self.registration.scope).href,
+  new URL('icons/ride-rider.png', self.registration.scope).href
+);
 
 // Install event: cache app shell assets
 self.addEventListener('install', (event) => {
@@ -66,6 +71,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  const shellPaths = [
+    new URL('./', self.registration.scope).pathname,
+    new URL('index.html', self.registration.scope).pathname,
+    new URL('chart-compare.html', self.registration.scope).pathname
+  ];
 
   // Skip non-GET requests
   if (request.method !== 'GET') {
@@ -83,9 +93,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.css') ||
     url.pathname.endsWith('.svg') ||
     url.pathname.endsWith('.png') ||
-    url.pathname === '/' ||
-    url.pathname === '/index.html' ||
-    url.pathname === '/chart-compare.html' ||
+    shellPaths.includes(url.pathname) ||
     url.hostname.includes('cdn.jsdelivr.net')
   ) {
     // Cache-first: try cache, fall back to network
@@ -136,7 +144,6 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
-
 
 
 

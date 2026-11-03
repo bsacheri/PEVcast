@@ -40,6 +40,7 @@ A weather forecasting dashboard that visualizes hourly and daily weather data wi
 - **Global City Selection**: 15+ preset cities or custom location search
 - **GPS Integration**: Get weather for your device's location
 - **Interactive Tooltips**: Click any hour to see detailed weather breakdown
+- **Riding Windows**: Optional ideal and good riding periods, based on configurable weather, schedules, and estimated road drying
 - **Responsive Design**: Works on desktop and touch devices
 - **Test Mode**: Offline testing with pre-loaded forecast data
 
@@ -91,6 +92,20 @@ PEVcast is a standalone web app with no build process or dependencies to install
 - **Zoom/Pan** supported in scroll layout mode
 - **Day labels** appear automatically for multi-day views
 
+### Riding Windows
+
+Open **Menu → Ideal Riding Options** and enable **Show riding windows** at the top. The switch takes effect immediately; changes on the Conditions, Schedule, and Road Drying panels are saved with **Save**. **Cancel** discards other unsaved edits but does not undo the switch.
+
+- The **Debug** button on the Road Drying panel copies the current riding settings, including unsaved edits, to the clipboard as JSON. It includes the display/storage units and schedule timezone for troubleshooting.
+- **Ideal** defaults to 60–90°F, precipitation probability below 10%, and wind below 10 mph. **Good** defaults to 55–95°F, probability below 30%, and wind below 11 mph. Temperature endpoints are inclusive; probability and wind limits are exclusive. Both sets of thresholds are configurable and good must encompass ideal.
+- The default schedule is 4–11 PM on weekdays and noon–11 PM on weekends, in the forecast location's local time. Windows use whole-hour boundaries, include the start, and exclude the end. The minimum period is two hours by default and counts consecutive qualifying Good and Ideal hours together, even across a rating change. An hour that meets neither rating breaks the period.
+- Rainy and snowy forecast hours are excluded. After any forecast rain, at least one full dry hour without rain or snow is required by default before a period can begin; the drying delay is configurable. Missing recent rain history is not assumed dry. Snow alone does not trigger an additional clearing delay.
+- Green indicates ideal periods and amber indicates good periods; **I** and **G** mark each day's best qualifying level. The legend lists each qualifying period's duration, forecast temperature range rounded to whole degrees, and overall day rating. Snapshot legends include the markers when enabled. The rider icon appears where there is room.
+- The feature is off by default. Settings are saved locally and respect the selected temperature and wind units. It works in each forecast range, but the long-range view depends on the selected provider's available hours.
+- Riding periods update as time passes and when the app returns to the foreground; this does not refresh the underlying forecast.
+
+Precipitation probability includes rain and snow; it is not the same as forecast rain accumulation. Road drying is only an estimate based on forecast data, not a pavement measurement or a guarantee of safe riding. Snow or ice may remain after snowfall, and actual rain or drying can differ from the forecast.
+
 ---
 
 ## Data Source
@@ -126,6 +141,8 @@ PEVcast/
 │   └── install-git-hooks.ps1  # Local hook installer
 ├── .gitignore                 # Git ignore rules
 ├── app.js                     # Main application logic and chart behavior
+├── ride-core.js               # Riding-window weather and drying calculations
+├── ride-ui.js                 # Riding-options dialog and chart overlay
 ├── chart-compare.html         # Forecast chart comparison tool
 ├── favicon.ico                # Browser favicon
 ├── generate-testdata.ps1      # Test data generator

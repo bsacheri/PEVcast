@@ -24,8 +24,10 @@
     window.TEST_MODE_DATA_AVAILABLE = false;
   </script>
   <script src="testdata-2026-01-24.js" defer onload="window.TEST_MODE_DATA_AVAILABLE = true;"></script>
+  <script src="ride-core.js" defer></script>
+  <script src="ride-ui.js" defer></script>
   <script>
-    window.FILE_VERSIONS = { html: '7.12.45', css: '7.12.42', js: '7.12.82' };
+    window.FILE_VERSIONS = { html: '7.12.54', css: '7.12.51', js: '7.12.91' };
   </script>
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
@@ -103,6 +105,7 @@
           <canvas id="weatherChart"></canvas>
         </div>
       </section>
+      <div id="rideLegend" class="ride-legend hidden" aria-live="polite"></div>
     </section>
 
     <section class="summary-box forecast-summary">
@@ -170,9 +173,9 @@
 
   <footer class="app-footer">
     <div id="fileVersions" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-      <span>PEVcast v7.12.82</span>
+      <span>PEVcast v7.12.91</span>
       <span aria-hidden="true">·</span>
-      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Oct 30, 2026 3:31 PM</span>
+      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Nov 3, 2026 12:20 AM</span>
     </div>
   </footer>
 </body>

@@ -2,6 +2,65 @@
 
 ---
 
+## 7.12.90 - 2026-11-03
+
+### Locations
+- Prevented stale empty Saved groups from appearing above Recent in Quick Select after refreshes.
+
+---
+
+## 7.12.89 - 2026-11-02
+
+### Riding Windows
+- Minimum duration now counts consecutive Good and Ideal hours together, while chart shading retains each hour's rating.
+
+---
+
+## 7.12.88 - 2026-11-02
+
+### Riding Windows
+- Added a Debug button to copy current riding settings, including unsaved edits, to the clipboard as JSON with unit and timezone context.
+
+---
+
+## 7.12.87 - 2026-11-02
+
+### Menu and Dialogs
+- Renamed the menu button to "Ideal Riding Options" and matched its spacing to the neighboring controls.
+
+---
+
+## 7.12.86 - 2026-11-02
+
+### Riding Windows
+- Renamed the overall day classification label in the riding-period list from `day` to `rating`.
+
+---
+
+## 7.12.85 - 2026-11-02
+
+### Riding Windows
+- Rounded temperature ranges in the riding-period list to whole degrees in both Fahrenheit and Celsius.
+
+---
+
+## 7.12.84 - 2026-11-02
+
+### Riding Windows
+- Added each riding period's duration and forecast temperature range to the chart legend, using the selected temperature units.
+
+---
+
+## 7.12.83 - 2026-11-02
+
+### Riding Windows
+- Added optional ideal and good riding-period highlights, day markers, and a rider icon to the forecast chart, with a matching accessible and snapshot legend.
+- Added a dedicated multi-panel Riding Options dialog with an immediate on/off switch and configurable weekday/weekend hours, temperature, precipitation probability, wind, and minimum period.
+- Excluded rainy and snowy hours and added a configurable post-rain drying delay, with conservative handling of missing forecast data and a snow/ice warning.
+- Cached the rider image and riding scripts for offline use, including deployments under a URL subpath.
+
+---
+
 ## 7.12.81 - 2026-10-19
 
 ### Chart
@@ -456,16 +515,6 @@
 
 ### Maintenance
 - Initial PEVcast development.
-
-
-
-
-
-
-
-
-
-
 
 
 
