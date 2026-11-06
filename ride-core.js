@@ -9,7 +9,8 @@
     weekday: { start: 16, end: 23 },
     weekend: { start: 12, end: 23 },
     minimumHours: 2,
-    dryingHours: 1
+    dryingHours: 1,
+    vehicle: 'euc'
   };
 
   function defaultSettings() {
@@ -36,10 +37,12 @@
           schedule.start < 0 || schedule.end > 24 || schedule.start >= schedule.end)
         return `Check the ${name} schedule; its end must be after its start on the same day.`;
     }
-    if (!Number.isInteger(settings.minimumHours) || settings.minimumHours < 1 || settings.minimumHours > 24)
-      return 'Minimum duration must be a whole number from 1 to 24 hours.';
-    if (!Number.isInteger(settings.dryingHours) || settings.dryingHours < 1 || settings.dryingHours > 24)
-      return 'Drying time must be a whole number from 1 to 24 hours.';
+    if (!Number.isInteger(settings.minimumHours) || settings.minimumHours < 0 || settings.minimumHours > 24)
+      return 'Minimum duration must be a whole number from 0 to 24 hours.';
+    if (!Number.isInteger(settings.dryingHours) || settings.dryingHours < 0 || settings.dryingHours > 24)
+      return 'Drying time must be a whole number from 0 to 24 hours.';
+    if (settings.vehicle !== undefined && !['euc', 'onewheel', 'scooter', 'skateboard'].includes(settings.vehicle))
+      return 'Choose a supported riding vehicle.';
     return null;
   }
 
@@ -136,6 +139,14 @@
     let historyUncertain = true;
     let previousEpoch = null;
     let unknownWeather = false;
+    const forecastIssues = [];
+    let lastCompleteForecastIndex = -1;
+    hourly.forEach((hour, index) => {
+      const weather = intervalWeather(hourly, epochs, index, dataset.ridePrecipConvention === 'preceding');
+      if (epochs[index] !== null && Number.isFinite(hour.temperatureF) && Number.isFinite(hour.windMph) && hour.windMph >= 0 &&
+          Number.isFinite(weather?.probability) && weather.probability >= 0 && weather.probability <= 100 &&
+          validAmount(weather?.rain) && validAmount(weather?.snow)) lastCompleteForecastIndex = index;
+    });
     function finish() {
       if (run && period) period.segments.push(run);
       if (period && period.end - period.start >= settings.minimumHours * HOUR) {
@@ -156,6 +167,7 @@
         finish();
       }
       if (epoch === null) {
+        if (i <= lastCompleteForecastIndex) forecastIssues.push({time:hour.time || 'unknown time', fields:['forecast time']});
         previousEpoch = null;
         unknownWeather = true;
         continue;
@@ -168,11 +180,18 @@
       const localHour = Number(local.slice(11, 13));
       const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
       const schedule = weekday === 0 || weekday === 6 ? settings.weekend : settings.weekday;
-      if (epoch + HOUR > now && localHour >= schedule.start && localHour < schedule.end &&
-          (!rainKnown || !snowKnown || (historyUncertain && dryHours < settings.dryingHours) ||
-           !Number.isFinite(hour.temperatureF) || !Number.isFinite(hour.windMph) || hour.windMph < 0 ||
-           !Number.isFinite(weather?.probability) || weather.probability < 0 || weather.probability > 100))
+      const issueFields = [];
+      if (!rainKnown) issueFields.push('riding rain');
+      if (!snowKnown) issueFields.push('riding snow');
+      if (!Number.isFinite(hour.temperatureF)) issueFields.push('temperature');
+      if (!Number.isFinite(hour.windMph) || hour.windMph < 0) issueFields.push('wind');
+      if (!Number.isFinite(weather?.probability) || weather.probability < 0 || weather.probability > 100)
+        issueFields.push('precipitation probability');
+      if (historyUncertain && dryHours < settings.dryingHours) issueFields.push('road-drying history');
+      if (epoch + HOUR > now && localHour >= schedule.start && localHour < schedule.end && issueFields.length && i <= lastCompleteForecastIndex){
         unknownWeather = true;
+        forecastIssues.push({time:hour.time || 'unknown time', fields:issueFields});
+      }
       let kind = null;
       if (epoch + HOUR > now && Number.isInteger(localHour) && Number.isFinite(weekday) &&
           localHour >= schedule.start && localHour < schedule.end && rainKnown && weather.rain === 0 &&
@@ -216,11 +235,14 @@
       previousEpoch = epoch;
     }
     finish();
+    const warning = forecastIssues.length ? 'Some required forecast data is unavailable or invalid; affected hours are not classified.' +
+      (forecastIssues.length ? ` Affected hours: ${forecastIssues.slice(0, 8).map(issue=>`${issue.time} (${issue.fields.join(', ')})`).join('; ')}${forecastIssues.length > 8 ? `; and ${forecastIssues.length - 8} more.` : ''}` : '') : null;
     return {
       windows,
       periods,
       days,
-      warning: unknownWeather ? 'Some required forecast data is unavailable or invalid; affected hours are not classified.' : null
+      warning,
+      forecastIssues
     };
   }
 

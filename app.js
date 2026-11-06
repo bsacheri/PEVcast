@@ -1,4 +1,4 @@
-// app.js @version 7.12.91
+// app.js @version 7.12.94
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.91'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '11/03/2026 12:20 AM';
+(function(){ try{ window.APP_VERSION='7.12.94'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '11/06/2026 6:22 PM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -549,6 +549,12 @@ function normalizeLocationSearchQuery(value){
   const raw = String(value||'').trim().replace(/\s+/g,' ');
   return LOCATION_SEARCH_ALIASES[getLocationSearchKey(raw)]?.query || raw;
 }
+function getLocationSearchLabel(primary, result, contextParts){
+  const isUnitedStates = String(result?.country_code || '').toLocaleLowerCase() === 'us'
+    || String(result?.country || '').toLocaleLowerCase() === 'united states';
+  if(isUnitedStates && result?.admin1) return [primary, String(result.admin1).trim()].filter(Boolean).join(', ');
+  return [primary, ...contextParts].join(', ');
+}
 function makeLocationSearchCandidate(result, options={}){
   const primary = String(options.primary || result?.name || result?.admin1 || result?.country || 'Unknown location').trim();
   const contextParts = [options.secondary, result?.admin2, result?.admin1, result?.country]
@@ -562,7 +568,7 @@ function makeLocationSearchCandidate(result, options={}){
     ...result,
     primary,
     secondary: contextParts.join(', '),
-    label: [primary, ...contextParts].join(', '),
+    label: getLocationSearchLabel(primary, result, contextParts),
     latitude,
     longitude,
     isCoordinate: !!options.isCoordinate,
@@ -2846,8 +2852,9 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.91`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.94`; } catch(e){ console.warn(e); }
   
+  initRideModeToggle();
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
   populateQuickSelectSorted(); ensureGPSButton(); initCityTitleTooltip(); initLocationSearch();
   // Apply saved UI defaults (range & visible hours) if present
@@ -3614,6 +3621,7 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
+
 
 
 

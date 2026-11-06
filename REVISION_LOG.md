@@ -2,6 +2,13 @@
 
 ---
 
+## 7.12.92 - 2026-11-04
+
+### Riding Windows
+- Added an icon-only Ideal Ride toggle to the hourly weather details, with an on/off hover tip.
+
+---
+
 ## 7.12.90 - 2026-11-03
 
 ### Locations
@@ -19,7 +26,7 @@
 ## 7.12.88 - 2026-11-02
 
 ### Riding Windows
-- Added a Debug button to copy current riding settings, including unsaved edits, to the clipboard as JSON with unit and timezone context.
+- Added a Debug button to copy current riding settings, including unsaved edits, to the clipboard as JSON with unit and timezone context.  This can be used to send in a prompt if the user questions chart highlighting.
 
 ---
 
@@ -515,9 +522,6 @@
 
 ### Maintenance
 - Initial PEVcast development.
-
-
-
 
 
 

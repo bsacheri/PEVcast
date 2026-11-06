@@ -27,7 +27,7 @@
   <script src="ride-core.js" defer></script>
   <script src="ride-ui.js" defer></script>
   <script>
-    window.FILE_VERSIONS = { html: '7.12.54', css: '7.12.51', js: '7.12.91' };
+    window.FILE_VERSIONS = { html: '7.12.57', css: '7.12.54', js: '7.12.94' };
   </script>
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
@@ -109,6 +109,9 @@
     </section>
 
     <section class="summary-box forecast-summary">
+      <button id="rideModeToggle" class="ride-mode-toggle" type="button" aria-label="Ideal Ride mode" aria-pressed="false" title="Ideal Ride mode: Off">
+        <img src="icons/ride-rider.png" alt="" aria-hidden="true">
+      </button>
       <div class="summary-details">
         <div id="statusLine" class="summary-item">
           <span class="summary-value">Click a point on the chart...</span>
@@ -173,13 +176,14 @@
 
   <footer class="app-footer">
     <div id="fileVersions" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-      <span>PEVcast v7.12.91</span>
+      <span>PEVcast v7.12.94</span>
       <span aria-hidden="true">·</span>
-      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Nov 3, 2026 12:20 AM</span>
+      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Nov 6, 2026 6:22 PM</span>
     </div>
   </footer>
 </body>
 </html>
+
 
 
 

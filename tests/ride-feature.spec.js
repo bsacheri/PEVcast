@@ -40,6 +40,17 @@ async function openOptions(page) {
   await expect(page.getByRole('dialog', {name:'Riding Options'})).toBeVisible();
 }
 
+test('riding options show compact steppers and a live conditions summary', async ({page})=>{
+  await prepareForecast(page);
+  await openOptions(page);
+  await expect(page.locator('#rideSummary')).toHaveText('Ideal conditions are temperatures between 60°F and 90°F with less than 10% chance of precipitation and wind below 10 mph. Good conditions are temperatures between 55°F and 95°F with less than 30% chance of precipitation and wind below 11 mph. This is for a period of at least 2 hours on weekdays between 4 PM and 11 PM, or weekends between 12 PM and 11 PM. (Roads are considered dry 1 hour after rain.)');
+  await page.getByRole('button', {name:'Increase Minimum temperature (°F)'}).first().click();
+  await expect(page.locator('#rideIdealMin')).toHaveValue('61');
+  await expect(page.locator('#rideSummary')).toContainText('between 61°F and 90°F');
+  const rows = await page.locator('#ridePanelConditions .ride-field').evaluateAll(fields=>fields.map(field=>field.getBoundingClientRect().left));
+  expect(new Set(rows).size).toBe(1);
+});
+
 test('ideal riding options menu has consistent button spacing', async ({page})=>{
   await page.setViewportSize({width:530,height:800});
   await prepareForecast(page);
@@ -53,6 +64,38 @@ test('ideal riding options menu has consistent button spacing', async ({page})=>
   });
   expect(gaps.first).toBeGreaterThan(0);
   expect(gaps.first).toBe(gaps.second);
+});
+
+test('icon-only Ideal Ride toggle stays in sync with riding options', async ({page})=>{
+  await prepareForecast(page);
+  const toggle = page.locator('#rideModeToggle');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveAttribute('title', 'Ideal Ride mode: Off');
+  await expect(toggle).toHaveText('');
+  await expect(toggle.locator('img')).toHaveAttribute('src', 'icons/ride-rider.png');
+  const position = await page.evaluate(()=>{
+    const frame = document.querySelector('.forecast-summary').getBoundingClientRect();
+    const button = document.querySelector('#rideModeToggle').getBoundingClientRect();
+    return {right:frame.right-button.right, top:button.top-frame.top};
+  });
+  expect(position.right).toBeGreaterThan(0);
+  expect(position.right).toBeLessThan(16);
+  expect(position.top).toBeGreaterThan(0);
+  expect(position.top).toBeLessThan(16);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveAttribute('title', 'Ideal Ride mode: On');
+  await expect(page.locator('#rideLegend')).toContainText('Ideal (I)');
+
+  await openOptions(page);
+  const dialogSwitch = page.getByLabel('Show riding windows');
+  await expect(dialogSwitch).toBeChecked();
+  await dialogSwitch.uncheck();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveAttribute('title', 'Ideal Ride mode: Off');
+  await expect(page.locator('#rideLegend')).toBeHidden();
+  await page.getByRole('button', {name:'Cancel'}).click();
 });
 
 test('switch applies immediately, periods render, and cancel preserves the switch', async ({page})=>{
@@ -169,7 +212,11 @@ test('metric settings round-trip and OpenWeatherMap omitted precipitation follow
       daily:[]
     });
     const normalized = buildDataFromLive(data);
-    return {settings:rideSettings, rain:normalized.hourly.map(h=>h.rideRainMm), snow:normalized.hourly.map(h=>h.rideSnowMm)};
+    return {
+      settings:rideSettings,
+      rain:normalized.hourly.map(h=>h.rideRainMm),
+      snow:normalized.hourly.map(h=>h.rideSnowMm)
+    };
   });
   expect(result.settings.ideal.minTemp).toBe(68);
   expect(result.settings.ideal.maxTemp).toBe(90);
@@ -226,14 +273,16 @@ test('panel navigation keeps edits and validates hidden panels before saving', a
   await page.locator('#rideIdealMin').fill('65');
   await page.getByRole('button', {name:'Schedule', exact:true}).click();
   await page.locator('#rideMinimumHours').fill('3');
-  await page.getByRole('button', {name:'Road Drying'}).click();
+  await page.getByRole('button', {name:'Other'}).click();
   await page.locator('#rideDryingHours').fill('0');
   await page.getByRole('button', {name:'Conditions', exact:true}).click();
   await expect(page.locator('#rideIdealMin')).toHaveValue('65');
+  await expect(page.locator('#rideSummary')).not.toContainText('Roads are considered dry');
   await page.getByRole('button', {name:'Save', exact:true}).click();
-  await expect(page.locator('#rideError')).toContainText('Drying time');
-  await expect(page.locator('#rideDryingHours')).toBeVisible();
-  await expect(page.locator('#rideDryingHours')).toBeFocused();
+  await expect(page.locator('#rideOptionsDialog')).toHaveCount(0);
+  await openOptions(page);
+  await page.getByRole('button', {name:'Other'}).click();
+  await expect(page.locator('#rideDryingHours')).toHaveValue('0');
   await page.locator('#rideDryingHours').fill('2');
   await page.getByRole('button', {name:'Save', exact:true}).click();
   await expect(page.locator('#rideOptionsDialog')).toHaveCount(0);
@@ -241,7 +290,15 @@ test('panel navigation keeps edits and validates hidden panels before saving', a
   await expect(page.locator('#rideIdealMin')).toHaveValue('65');
   await page.getByRole('button', {name:'Schedule', exact:true}).click();
   await expect(page.locator('#rideMinimumHours')).toHaveValue('3');
-  await page.getByRole('button', {name:'Road Drying'}).click();
+  const scheduleColumns = await page.locator('.ride-schedule-grid select').evaluateAll(selects=>selects.map(select=>({id:select.id, top:select.getBoundingClientRect().top, left:select.getBoundingClientRect().left})));
+  expect(scheduleColumns[0].top).toBe(scheduleColumns[1].top);
+  expect(scheduleColumns[2].top).toBe(scheduleColumns[3].top);
+  expect(scheduleColumns[0].left).toBe(scheduleColumns[2].left);
+  const startLeft = await page.locator('#rideWeekdayStart').evaluate(select=>select.getBoundingClientRect().left);
+  const minimumSize = await page.locator('#rideMinimumHours').evaluate(input=>({left:input.getBoundingClientRect().left, height:input.getBoundingClientRect().height}));
+  expect(minimumSize.left).toBe(startLeft);
+  expect(minimumSize.height).toBe(await page.locator('#rideWeekdayStart').evaluate(select=>select.getBoundingClientRect().height));
+  await page.getByRole('button', {name:'Other'}).click();
   await expect(page.locator('#rideDryingHours')).toHaveValue('2');
   await page.getByRole('button', {name:'Conditions', exact:true}).click();
   await page.locator('#rideGoodWind').fill('5');
@@ -265,10 +322,16 @@ test('Debug copies all current riding settings as shareable JSON', async ({page}
   await page.getByRole('button', {name:'Schedule', exact:true}).click();
   await page.locator('#rideWeekendStart').selectOption('13');
   await page.locator('#rideMinimumHours').fill('3');
-  await page.getByRole('button', {name:'Road Drying'}).click();
+  await page.getByRole('button', {name:'Other'}).click();
   await page.locator('#rideDryingHours').fill('2');
+  const selectedLabel = await page.evaluate(()=>{
+    lastClickedIndex = 17;
+    lastClickedTime = currentDataset.hourly[17].time;
+    return rideDebugTimeLabel(lastClickedTime);
+  });
   await page.getByRole('button', {name:'Debug', exact:true}).click();
   await expect(page.locator('#rideDebugStatus')).toHaveText('Riding settings copied as JSON.');
+  await expect(page.locator('.ride-toast')).toHaveText(`Current Options and Forecast around ${selectedLabel} copied to clipboard.`);
   const debugInfo = await page.evaluate(()=>JSON.parse(window.debugClipboardText));
   expect(debugInfo.application).toBe('PEVcast');
   expect(debugInfo.format).toBe('riding-options-debug-v1');
@@ -280,18 +343,36 @@ test('Debug copies all current riding settings as shareable JSON', async ({page}
     weekday:{start:16,end:23},
     weekend:{start:13,end:23},
     minimumHours:3,
-    dryingHours:2
+    dryingHours:2,
+    vehicle:'euc'
   });
+  expect(debugInfo.forecastAroundSelectedTime.selectedIndex).toBe(17);
+  expect(debugInfo.forecastAroundSelectedTime.hours).toHaveLength(9);
+  expect(debugInfo.forecastAroundSelectedTime.hours[0].offsetHours).toBe(-4);
+  expect(debugInfo.forecastAroundSelectedTime.hours[8].offsetHours).toBe(4);
   await page.evaluate(()=>{ navigator.clipboard.writeText = async()=>{ throw new Error('clipboard denied'); }; });
   await page.getByRole('button', {name:'Debug', exact:true}).click();
   await expect(page.locator('#rideDebugStatus')).toHaveText('Unable to copy settings. Check clipboard permission and try again.');
+});
+
+test('riding icon choices persist and update the header icon', async ({page})=>{
+  await prepareForecast(page);
+  await openOptions(page);
+  await page.getByRole('button', {name:'Other'}).click();
+  await expect(page.getByRole('radio', {name:'EUC'})).toBeChecked();
+  await page.locator('.ride-vehicle-options label').filter({hasText:'Skateboard'}).click();
+  await page.getByRole('button', {name:'Save', exact:true}).click();
+  await expect(page.locator('#rideModeToggle img')).toHaveAttribute('src', 'icons/ride-skateboard-rider.png');
+  await openOptions(page);
+  await page.getByRole('button', {name:'Other'}).click();
+  await expect(page.getByRole('radio', {name:'Skateboard'})).toBeChecked();
 });
 
 test('mobile dialog retains visible toolbar and back closes it', async ({page})=>{
   await page.setViewportSize({width:360,height:640});
   await prepareForecast(page);
   await openOptions(page);
-  for(const name of ['Conditions','Schedule','Road Drying']){
+  for(const name of ['Conditions','Schedule','Other']){
     await page.getByRole('button', {name, exact:true}).click();
     const positions = await page.evaluate(()=>{
       const toolbar = document.querySelector('.ride-dialog-toolbar').getBoundingClientRect();
@@ -310,7 +391,7 @@ test('rider assets are cached and available offline', async ({page, context})=>{
   await prepareForecast(page);
   await page.waitForFunction(()=>navigator.serviceWorker?.controller, null, {timeout:20000});
   await expect.poll(async ()=>page.evaluate(async ()=>{
-    const responses = await Promise.all(['ride-core.js','ride-ui.js','icons/ride-rider.png'].map(path=>caches.match(new URL(path, location.href).href)));
+    const responses = await Promise.all(['ride-core.js','ride-ui.js','icons/ride-rider.png','icons/ride-onewheel-rider.png','icons/ride-scooter-rider.png','icons/ride-skateboard-rider.png'].map(path=>caches.match(new URL(path, location.href).href)));
     return responses.every(response=>response?.ok);
   }), {timeout:20000}).toBe(true);
   await context.setOffline(true);
@@ -342,7 +423,7 @@ test('rider assets work offline when the app is hosted under a subpath', async (
     const scope = await page.evaluate(async ()=>(await navigator.serviceWorker.ready).scope);
     expect(new URL(scope).pathname).toBe('/PEVcast/');
     await expect.poll(()=>page.evaluate(async ()=>{
-      const results = await Promise.all(['ride-core.js','ride-ui.js','icons/ride-rider.png'].map(asset=>caches.match(new URL(asset, location.href).href)));
+      const results = await Promise.all(['ride-core.js','ride-ui.js','icons/ride-rider.png','icons/ride-onewheel-rider.png','icons/ride-scooter-rider.png','icons/ride-skateboard-rider.png'].map(asset=>caches.match(new URL(asset, location.href).href)));
       return results.every(result=>result?.ok);
     }), {timeout:20000}).toBe(true);
     await context.setOffline(true);

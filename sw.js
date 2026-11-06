@@ -1,7 +1,7 @@
 // Service Worker for PEVcast PWA
 // Caching strategy: Cache-first for app shell; Network-first for data
 
-const CACHE_VERSION = 'vhtml-7.12.54-css-7.12.51-js-7.12.91';
+const CACHE_VERSION = 'vhtml-7.12.57-css-7.12.54-js-7.12.94';
 const CACHE_NAME = `pevcast-${CACHE_VERSION}`;
 
 // Assets to cache on install (app shell)
@@ -22,7 +22,10 @@ const ASSETS_TO_CACHE = [
 ASSETS_TO_CACHE.push(
   new URL('ride-core.js', self.registration.scope).href,
   new URL('ride-ui.js', self.registration.scope).href,
-  new URL('icons/ride-rider.png', self.registration.scope).href
+  new URL('icons/ride-rider.png', self.registration.scope).href,
+  new URL('icons/ride-onewheel-rider.png', self.registration.scope).href,
+  new URL('icons/ride-scooter-rider.png', self.registration.scope).href,
+  new URL('icons/ride-skateboard-rider.png', self.registration.scope).href
 );
 
 // Install event: cache app shell assets
@@ -144,6 +147,7 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
 
 
 

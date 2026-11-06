@@ -1,10 +1,10 @@
 {
     "app":  "PEVcast",
-    "version":  "7.12.91",
-    "html":  "7.12.54",
-    "css":  "7.12.51",
-    "js":  "7.12.91",
-    "timestamp":  "2026-11-03T05:20:01Z",
+    "version":  "7.12.94",
+    "html":  "7.12.57",
+    "css":  "7.12.54",
+    "js":  "7.12.94",
+    "timestamp":  "2026-11-06T23:22:19Z",
     "updateAvailable":  false,
     "releaseNotes":  "Chart: Updated chart rendering, annotations, labels, or weather overlays. Menu and Dialogs: Updated menu options, About dialog controls, or app dialogs. Weather Data Popup: Updated the Hourly Weather Data popup display, selection, or copy behavior."
 }

@@ -112,6 +112,21 @@ test('unknown, missing, and gapped rain data cannot establish dry time', ()=>{
   const result = RideCore.calculate(data, settings, now);
   assert.deepEqual(result.windows.map(w=>[w.startIndex,w.endIndex]), [[1,2],[5,6],[8,9]]);
   assert.match(result.warning, /unavailable/);
+  assert.match(result.warning, /2026-11-02T03:00.*riding rain/);
+});
+
+test('trailing forecast hours beyond complete API data do not create warnings', ()=>{
+  const data = forecast(8);
+  const settings = allHours();
+  settings.dryingHours = 0;
+  data.hourly[6].rideRainMm = null;
+  data.hourly[6].rideSnowMm = null;
+  data.hourly[6].precipProb = null;
+  data.hourly[7].rideRainMm = null;
+  data.hourly[7].rideSnowMm = null;
+  data.hourly[7].precipProb = null;
+  const result = RideCore.calculate(data, settings, now);
+  assert.equal(result.warning, null);
 });
 
 test('snow is excluded but does not impose a snow-clearing delay', ()=>{
@@ -176,5 +191,7 @@ test('settings validation enforces nested thresholds and same-day windows', ()=>
   assert.match(RideCore.validateSettings(settings), /schedule/);
   settings.weekday = {start:16,end:23};
   settings.dryingHours = 0;
-  assert.match(RideCore.validateSettings(settings), /Drying/);
+  assert.equal(RideCore.validateSettings(settings), null);
+  settings.minimumHours = 0;
+  assert.equal(RideCore.validateSettings(settings), null);
 });
