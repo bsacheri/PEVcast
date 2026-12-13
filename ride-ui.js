@@ -7,10 +7,14 @@ let rideImageFailed = false;
 let rideDialogReturnFocus = null;
 let rideUpdateTimer = null;
 const RIDE_VEHICLES = [
-  {value:'euc', label:'EUC', src:'icons/ride-rider.png'},
+  {value:'euc', label:'EUC', src:'icons/ride-EUC.png'},
   {value:'onewheel', label:'Onewheel', src:'icons/ride-onewheel-rider.png'},
   {value:'scooter', label:'Scooter', src:'icons/ride-scooter-rider.png'},
-  {value:'skateboard', label:'Skateboard', src:'icons/ride-skateboard-rider.png'}
+  {value:'skateboard', label:'Skateboard', src:'icons/ride-skateboard-rider.png'},
+  {value:'hiking', label:'Hiking', src:'icons/ride-hiking-icon.png'},
+  {value:'jogging', label:'Jogging', src:'icons/ride-jogging-icon.png'},
+  {value:'bicycle', label:'Bicycle', src:'icons/ride-bicycle-icon.png'},
+  {value:'motorcycle', label:'Motorcycle', src:'icons/ride-motorcycle-icon.png'}
 ];
 
 function rideVehicleSource(value){
@@ -24,6 +28,13 @@ function loadRideSettings(){
     if(!raw) return defaults;
     const parsed = JSON.parse(raw);
     const saved = {...parsed, vehicle:parsed.vehicle || defaults.vehicle};
+    if(!Object.prototype.hasOwnProperty.call(saved, 'schedule')){
+      saved.schedule = Object.fromEntries(RideCore.DAYS.map((day, index)=>[
+        day, {...(index < 5 ? saved.weekday : saved.weekend), enabled:true}
+      ]));
+      delete saved.weekday;
+      delete saved.weekend;
+    }
     const error = RideCore.validateSettings(saved);
     if(error){ console.warn('Invalid saved riding options:', error); return defaults; }
     return saved;
@@ -55,12 +66,15 @@ function syncRideUpdates(){
 }
 
 function syncRideModeButton(){
+  const source = rideVehicleSource(rideSettings.vehicle);
+  const menuImage = document.querySelector('#mRideOptions img');
+  if(menuImage) menuImage.src = source;
   const button = document.getElementById('rideModeToggle');
   if(!button) return;
   button.setAttribute('aria-pressed', String(rideSettings.enabled));
   button.title = `Ideal Ride mode: ${rideSettings.enabled ? 'On' : 'Off'}`;
   const image = button.querySelector('img');
-  if(image) image.src = rideVehicleSource(rideSettings.vehicle);
+  if(image) image.src = source;
 }
 
 function applyRideModeChange(){
@@ -243,10 +257,21 @@ function rideTimeLabel(hour){
 function rideSummary(settings){
   const temperature = value => `${Math.round(UNITS_METRIC ? (value - 32) * 5 / 9 : value)}${tempUnit()}`;
   const wind = value => `${Math.round(UNITS_METRIC ? value * 1.60934 : value)} ${windUnit()}`;
+  const groups = [];
+  for(const day of RideCore.DAYS){
+    const schedule = settings.schedule[day];
+    if(!schedule.enabled) continue;
+    let group = groups.find(item=>item.start === schedule.start && item.end === schedule.end);
+    if(!group){ group = {start:schedule.start, end:schedule.end, days:[]}; groups.push(group); }
+    group.days.push(day[0].toUpperCase()+day.slice(1));
+  }
+  const scheduleText = groups.length
+    ? groups.map(group=>`${group.days.join(', ')} between ${rideTimeLabel(group.start)} and ${rideTimeLabel(group.end)}`).join('; ')
+    : 'no days enabled';
   const summary = [
     `Ideal conditions are temperatures between ${temperature(settings.ideal.minTemp)} and ${temperature(settings.ideal.maxTemp)} with less than ${rideNumber(settings.ideal.maxProbability)}% chance of precipitation and wind below ${wind(settings.ideal.maxWind)}.`,
     `Good conditions are temperatures between ${temperature(settings.good.minTemp)} and ${temperature(settings.good.maxTemp)} with less than ${rideNumber(settings.good.maxProbability)}% chance of precipitation and wind below ${wind(settings.good.maxWind)}.`,
-    `This is for a period of at least ${rideNumber(settings.minimumHours)} hours on weekdays between ${rideTimeLabel(settings.weekday.start)} and ${rideTimeLabel(settings.weekday.end)}, or weekends between ${rideTimeLabel(settings.weekend.start)} and ${rideTimeLabel(settings.weekend.end)}.`
+    `This is for a period of at least ${rideNumber(settings.minimumHours)} hours: ${scheduleText}.`
   ];
   if(settings.dryingHours > 0) summary.push(`(Roads are considered dry ${rideNumber(settings.dryingHours)} ${settings.dryingHours === 1 ? 'hour' : 'hours'} after rain.)`);
   return summary.join(' ');
@@ -321,12 +346,16 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
   dialog.innerHTML = `
     <form class="ride-dialog" role="dialog" aria-modal="true" aria-labelledby="rideOptionsTitle" novalidate>
       <header class="ride-dialog-header">
-        <div class="ride-dialog-heading"><h2 id="rideOptionsTitle">Riding Options</h2><button id="rideClose" type="button" aria-label="Close riding options">×</button></div>
-        <label class="ride-switch"><input id="rideEnabled" type="checkbox" ${rideSettings.enabled?'checked':''}> Show riding windows</label>
+        <div class="ride-dialog-heading"><h2 id="rideOptionsTitle">Riding Options</h2><label class="ride-switch"><input id="rideEnabled" type="checkbox" ${rideSettings.enabled?'checked':''}> Show riding windows</label><button id="rideClose" type="button" aria-label="Close riding options">×</button></div>
         <p id="rideError" class="ride-error" role="alert"></p>
+        <div class="ride-tabs" role="tablist" aria-label="Riding options sections">
+          <button id="rideTabConditions" type="button" role="tab" data-ride-tab="conditions" aria-controls="ridePanelConditions" aria-selected="true">Conditions</button>
+          <button id="rideTabSchedule" type="button" role="tab" data-ride-tab="schedule" aria-controls="ridePanelSchedule" aria-selected="false" tabindex="-1">Schedule</button>
+          <button id="rideTabDrying" type="button" role="tab" data-ride-tab="drying" aria-controls="ridePanelDrying" aria-selected="false" tabindex="-1">Other</button>
+        </div>
       </header>
       <div class="ride-panel-scroll">
-        <section id="ridePanelConditions" data-ride-panel="conditions" aria-labelledby="rideTabConditions">
+        <section id="ridePanelConditions" role="tabpanel" data-ride-panel="conditions" aria-labelledby="rideTabConditions">
           <h3>Ideal conditions</h3><div class="ride-fields">
             ${rideField('rideIdealMin', `Minimum temperature (${tempUnit()})`, displayTemp(rideSettings.ideal.minTemp))}
             ${rideField('rideIdealMax', `Maximum temperature (${tempUnit()})`, displayTemp(rideSettings.ideal.maxTemp))}
@@ -342,16 +371,19 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
           <p id="rideSummary" class="ride-summary"></p>
           <p>Temperature limits are inclusive; precipitation and wind limits are exclusive. Good conditions must include ideal conditions.</p>
         </section>
-        <section id="ridePanelSchedule" data-ride-panel="schedule" aria-labelledby="rideTabSchedule" hidden>
+        <section id="ridePanelSchedule" role="tabpanel" data-ride-panel="schedule" aria-labelledby="rideTabSchedule" hidden>
           <div class="ride-schedule-grid">
             <h3>Schedule</h3><span>Start</span><span>End</span>
-            <label for="rideWeekdayStart">Weekdays</label>${rideTimeSelect('rideWeekdayStart', rideSettings.weekday.start, false)}${rideTimeSelect('rideWeekdayEnd', rideSettings.weekday.end, true)}
-            <label for="rideWeekendStart">Weekends</label>${rideTimeSelect('rideWeekendStart', rideSettings.weekend.start, false)}${rideTimeSelect('rideWeekendEnd', rideSettings.weekend.end, true)}
+            ${RideCore.DAYS.map(day=>{
+              const label = day[0].toUpperCase()+day.slice(1);
+              const schedule = rideSettings.schedule[day];
+              return `<label><input id="ride-${day}-enabled" type="checkbox"${schedule.enabled?' checked':''}> ${label}</label>${rideTimeSelect(`ride-${day}-start`, schedule.start, false)}${rideTimeSelect(`ride-${day}-end`, schedule.end, true)}`;
+            }).join('')}
           </div>
           <div class="ride-schedule-minimum">${rideField('rideMinimumHours', 'Minimum period (hours)', rideSettings.minimumHours, 'min="0" max="24" step="1"')}</div>
           <p>Times use the forecast location. End times are exclusive; overnight schedules are not supported. The minimum applies to consecutive qualifying hours even when the rating changes between Good and Ideal; an hour that meets neither breaks the period.</p>
         </section>
-        <section id="ridePanelDrying" data-ride-panel="drying" aria-labelledby="rideTabDrying" hidden>
+        <section id="ridePanelDrying" role="tabpanel" data-ride-panel="drying" aria-labelledby="rideTabDrying" hidden>
           <fieldset class="ride-vehicle-picker"><legend>Riding icon</legend><div class="ride-vehicle-options">
             ${RIDE_VEHICLES.map(vehicle=>`<label><input type="radio" name="rideVehicle" value="${vehicle.value}"${(rideSettings.vehicle || 'euc') === vehicle.value ? ' checked' : ''}><img src="${vehicle.src}" alt=""><span>${vehicle.label}</span></label>`).join('')}
           </div></fieldset>
@@ -365,11 +397,6 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
         </section>
       </div>
       <footer class="ride-dialog-toolbar">
-        <nav class="ride-tabs" aria-label="Riding options sections">
-          <button id="rideTabConditions" type="button" data-ride-tab="conditions" aria-current="page">Conditions</button>
-          <button id="rideTabSchedule" type="button" data-ride-tab="schedule">Schedule</button>
-          <button id="rideTabDrying" type="button" data-ride-tab="drying">Other</button>
-        </nav>
         <div class="ride-actions"><button id="rideCancel" type="button">Cancel</button><button id="rideSave" type="submit">Save</button></div>
       </footer>
     </form>`;
@@ -391,8 +418,11 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
       ideal:{minTemp:temperature('rideIdealMin', rideSettings.ideal.minTemp), maxTemp:temperature('rideIdealMax', rideSettings.ideal.maxTemp), maxProbability:numeric('rideIdealRain'), maxWind:wind('rideIdealWind', rideSettings.ideal.maxWind)},
       good:{minTemp:temperature('rideGoodMin', rideSettings.good.minTemp), maxTemp:temperature('rideGoodMax', rideSettings.good.maxTemp), maxProbability:numeric('rideGoodRain'), maxWind:wind('rideGoodWind', rideSettings.good.maxWind)},
       vehicle:dialog.querySelector('input[name="rideVehicle"]:checked')?.value || 'euc',
-      weekday:{start:numeric('rideWeekdayStart'), end:numeric('rideWeekdayEnd')},
-      weekend:{start:numeric('rideWeekendStart'), end:numeric('rideWeekendEnd')},
+      schedule:Object.fromEntries(RideCore.DAYS.map(day=>[day,{
+        enabled:input(`ride-${day}-enabled`).checked,
+        start:numeric(`ride-${day}-start`),
+        end:numeric(`ride-${day}-end`)
+      }])),
       minimumHours:numeric('rideMinimumHours'),
       dryingHours:numeric('rideDryingHours')
     };
@@ -401,10 +431,21 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
     const settings = readRideFormSettings();
     if([settings.ideal.minTemp, settings.ideal.maxTemp, settings.ideal.maxProbability, settings.ideal.maxWind,
       settings.good.minTemp, settings.good.maxTemp, settings.good.maxProbability, settings.good.maxWind,
-      settings.weekday.start, settings.weekday.end, settings.weekend.start, settings.weekend.end,
+      ...Object.values(settings.schedule).flatMap(schedule=>[schedule.start, schedule.end]),
       settings.minimumHours, settings.dryingHours].every(Number.isFinite)){
       dialog.querySelector('#rideSummary').textContent = rideSummary(settings);
     }
+    RideCore.DAYS.forEach(day=>{
+      const label = day[0].toUpperCase()+day.slice(1);
+      const enabled = input(`ride-${day}-enabled`);
+      const start = input(`ride-${day}-start`);
+      const end = input(`ride-${day}-end`);
+      start.setAttribute('aria-label', `${label} start`);
+      end.setAttribute('aria-label', `${label} end`);
+      const sync = ()=>{ start.disabled = end.disabled = !enabled.checked; };
+      enabled.addEventListener('change', sync);
+      sync();
+    });
   }
   dialog.querySelectorAll('.ride-stepper').forEach(button=>button.addEventListener('click', ()=>{
     const field = input(button.dataset.rideInput);
@@ -422,12 +463,27 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
   function showPanel(name){
     dialog.querySelectorAll('[data-ride-panel]').forEach(panel=>{ panel.hidden = panel.dataset.ridePanel !== name; });
     dialog.querySelectorAll('[data-ride-tab]').forEach(tab=>{
-      if(tab.dataset.rideTab === name) tab.setAttribute('aria-current', 'page');
-      else tab.removeAttribute('aria-current');
+      const selected = tab.dataset.rideTab === name;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
     });
     dialog.querySelector('.ride-panel-scroll').scrollTop = 0;
   }
   dialog.querySelectorAll('[data-ride-tab]').forEach(tab=>tab.addEventListener('click', ()=>showPanel(tab.dataset.rideTab)));
+  dialog.querySelector('.ride-tabs').addEventListener('keydown', event=>{
+    const tabs = [...dialog.querySelectorAll('[data-ride-tab]')];
+    const index = tabs.indexOf(document.activeElement);
+    if(index < 0) return;
+    let next;
+    if(event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if(event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+    else if(event.key === 'Home') next = 0;
+    else if(event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    showPanel(tabs[next].dataset.rideTab);
+    tabs[next].focus();
+  });
   dialog.querySelector('#rideEnabled').addEventListener('change', event=>{
     try{
       saveRideSettings({...rideSettings, enabled:event.target.checked});
@@ -452,7 +508,7 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
     }
     const debugInfo = {
       application:'PEVcast',
-      format:'riding-options-debug-v1',
+      format:'riding-options-debug-v2',
       displayUnits:{temperature:UNITS_METRIC ? '°C' : '°F', wind:UNITS_METRIC ? 'km/h' : 'mph'},
       storageUnits:{temperature:'°F', wind:'mph'},
       scheduleTimeZone:currentDataset?.timezone ?? null,
@@ -472,7 +528,7 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
   dialog.addEventListener('keydown', event=>{
     if(event.key === 'Escape'){ event.preventDefault(); closeRideDialog(); return; }
     if(event.key !== 'Tab') return;
-    const controls = [...dialog.querySelectorAll('button, input, select')].filter(el=>!el.closest('[hidden]') && !el.disabled);
+    const controls = [...dialog.querySelectorAll('button, input, select')].filter(el=>!el.closest('[hidden]') && !el.disabled && el.tabIndex >= 0);
     if(!controls.length) return;
     if(event.shiftKey && document.activeElement === controls[0]){ event.preventDefault(); controls[controls.length-1].focus(); }
     else if(!event.shiftKey && document.activeElement === controls[controls.length-1]){ event.preventDefault(); controls[0].focus(); }
@@ -492,9 +548,10 @@ function showRideOptionsDialog(returnFocus = document.activeElement){
         else if(next.good.maxTemp < next.ideal.maxTemp) related = input('rideGoodMax');
         else if(next.good.maxProbability < next.ideal.maxProbability) related = input('rideGoodRain');
         else if(next.good.maxWind < next.ideal.maxWind) related = input('rideGoodWind');
-      }else if(error.includes('weekday schedule')) related = input('rideWeekdayEnd');
-      else if(error.includes('weekend schedule')) related = input('rideWeekendEnd');
-      else if(error.includes('Minimum duration')) related = input('rideMinimumHours');
+      }else if(RideCore.DAYS.some(day=>error.includes(`${day} schedule`))){
+        const day = RideCore.DAYS.find(day=>error.includes(`${day} schedule`));
+        related = input(`ride-${day}-end`);
+      }else if(error.includes('Minimum duration')) related = input('rideMinimumHours');
       else if(error.includes('Drying time')) related = input('rideDryingHours');
       else if(error.includes('ideal temperature')) related = input('rideIdealMax');
       else if(error.includes('good temperature')) related = input('rideGoodMax');

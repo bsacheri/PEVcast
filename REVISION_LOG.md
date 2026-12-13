@@ -2,6 +2,40 @@
 
 ---
 
+## 7.12.98 - 2026-12-11
+
+### Riding Windows
+- Added independently configurable hours and an enable checkbox for each day, preserving existing weekday and weekend settings.
+- Updated the conditions summary and Debug JSON to include the daily schedules.
+- Removed the native arrows inside numeric fields while keeping the separate increment and decrement buttons.
+
+---
+
+## 7.12.97 - 2026-12-11
+
+### Riding Windows
+- Show the saved riding icon beside Ideal Riding Options in the main menu.
+
+---
+
+## 7.12.96 - 2026-12-10
+
+### Chart
+- Prevented day labels from overlapping on narrow 15-day charts and show a notice when the selected forecast source provides fewer days.
+
+### Riding Windows
+- Kept the Riding Options dialog at a consistent height when switching tabs.
+
+---
+
+## 7.12.95 - 2026-12-10
+
+### Riding Windows
+- Moved the Riding Options section tabs to the top and the riding-windows switch beside the title.
+- Made the riding-icon picker horizontally scrollable and added hiking, jogging, bicycle, and motorcycle silhouettes.
+
+---
+
 ## 7.12.92 - 2026-11-04
 
 ### Riding Windows

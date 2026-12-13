@@ -18,10 +18,20 @@ function forecast(count = 48) {
 
 function allHours() {
   const settings = RideCore.defaultSettings();
-  settings.weekday = {start:0, end:24};
-  settings.weekend = {start:0, end:24};
+  for (const day of RideCore.DAYS) settings.schedule[day] = {enabled:true, start:0, end:24};
   return settings;
 }
+
+test('new activity icons are valid riding settings', ()=>{
+  for (const vehicle of ['hiking', 'jogging', 'bicycle', 'motorcycle']) {
+    const settings = RideCore.defaultSettings();
+    settings.vehicle = vehicle;
+    assert.equal(RideCore.validateSettings(settings), null);
+  }
+  const settings = RideCore.defaultSettings();
+  settings.vehicle = 'unsupported';
+  assert.equal(RideCore.validateSettings(settings), 'Choose a supported riding vehicle.');
+});
 
 test('default weekday and weekend schedules and inclusive temperatures', ()=>{
   const data = forecast(7 * 24);
@@ -34,6 +44,38 @@ test('default weekday and weekend schedules and inclusive temperatures', ()=>{
     ['2026-11-06',112,118,'ideal'], ['2026-11-07',132,142,'ideal'],
     ['2026-11-08',156,166,'ideal']
   ]);
+});
+
+test('daily schedules independently control local-day windows and disabled-day warnings', ()=>{
+  const data = forecast(7 * 24);
+  const settings = allHours();
+  settings.dryingHours = 0;
+  for (const [index, day] of RideCore.DAYS.entries()) settings.schedule[day] = {enabled:true, start:index+1, end:index+3};
+  settings.schedule.wednesday.enabled = false;
+  data.hourly[2*24+3].precipProb = null;
+  const result = RideCore.calculate(data, settings, now);
+  assert.deepEqual(result.windows.map(w=>[w.date,w.startIndex,w.endIndex]), [
+    ['2026-11-02',1,2], ['2026-11-03',26,27], ['2026-11-05',76,77],
+    ['2026-11-06',101,102], ['2026-11-07',126,127], ['2026-11-08',151,152]
+  ]);
+  assert.equal(result.warning, null);
+  for (const day of RideCore.DAYS) settings.schedule[day].enabled = false;
+  assert.deepEqual(RideCore.calculate(data, settings, now).windows, []);
+});
+
+test('daily schedules follow forecast-local dates across midnight and daylight saving', ()=>{
+  const times = ['2026-03-07T23:00','2026-03-08T00:00','2026-03-08T01:00','2026-03-08T03:00'];
+  const data = {
+    timezone:'America/New_York', ridePrecipConvention:'current',
+    hourly:times.map(time=>({time,temperatureF:70,windMph:5,precipProb:0,rideRainMm:0,rideSnowMm:0}))
+  };
+  const settings = allHours();
+  settings.dryingHours = 0;
+  settings.minimumHours = 1;
+  settings.schedule.saturday.enabled = false;
+  settings.schedule.sunday = {enabled:true,start:0,end:4};
+  const result = RideCore.calculate(data, settings, Date.parse('2026-03-08T04:00:00Z'));
+  assert.deepEqual(result.windows.map(w=>[w.date,w.startIndex,w.endIndex]), [['2026-03-08',1,3]]);
 });
 
 test('exclusive rain and wind thresholds and minimum-length windows', ()=>{
@@ -187,9 +229,11 @@ test('settings validation enforces nested thresholds and same-day windows', ()=>
   settings.good.maxWind = 9;
   assert.match(RideCore.validateSettings(settings), /include/);
   settings.good.maxWind = 11;
-  settings.weekday = {start:20,end:2};
+  settings.schedule.monday = {enabled:true,start:20,end:2};
   assert.match(RideCore.validateSettings(settings), /schedule/);
-  settings.weekday = {start:16,end:23};
+  settings.schedule.monday.enabled = false;
+  assert.equal(RideCore.validateSettings(settings), null);
+  settings.schedule.monday = {enabled:true,start:16,end:23};
   settings.dryingHours = 0;
   assert.equal(RideCore.validateSettings(settings), null);
   settings.minimumHours = 0;

@@ -2,12 +2,12 @@
   'use strict';
 
   const HOUR = 60 * 60 * 1000;
+  const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const defaults = {
     enabled: false,
     ideal: { minTemp: 60, maxTemp: 90, maxProbability: 10, maxWind: 10 },
     good: { minTemp: 55, maxTemp: 95, maxProbability: 30, maxWind: 11 },
-    weekday: { start: 16, end: 23 },
-    weekend: { start: 12, end: 23 },
+    schedule: Object.fromEntries(DAYS.map((day, index) => [day, { enabled: true, start: index < 5 ? 16 : 12, end: 23 }])),
     minimumHours: 2,
     dryingHours: 1,
     vehicle: 'euc'
@@ -31,17 +31,18 @@
     if (settings.good.minTemp > settings.ideal.minTemp || settings.good.maxTemp < settings.ideal.maxTemp ||
         settings.good.maxProbability < settings.ideal.maxProbability || settings.good.maxWind < settings.ideal.maxWind)
       return 'Good conditions must include all ideal conditions.';
-    for (const name of ['weekday', 'weekend']) {
-      const schedule = settings[name];
-      if (!schedule || !Number.isInteger(schedule.start) || !Number.isInteger(schedule.end) ||
-          schedule.start < 0 || schedule.end > 24 || schedule.start >= schedule.end)
+    for (const name of DAYS) {
+      const schedule = settings.schedule?.[name];
+      if (!schedule || typeof schedule.enabled !== 'boolean' || !Number.isInteger(schedule.start) ||
+          !Number.isInteger(schedule.end) || schedule.start < 0 || schedule.start > 23 ||
+          schedule.end < 0 || schedule.end > 24 || (schedule.enabled && schedule.start >= schedule.end))
         return `Check the ${name} schedule; its end must be after its start on the same day.`;
     }
     if (!Number.isInteger(settings.minimumHours) || settings.minimumHours < 0 || settings.minimumHours > 24)
       return 'Minimum duration must be a whole number from 0 to 24 hours.';
     if (!Number.isInteger(settings.dryingHours) || settings.dryingHours < 0 || settings.dryingHours > 24)
       return 'Drying time must be a whole number from 0 to 24 hours.';
-    if (settings.vehicle !== undefined && !['euc', 'onewheel', 'scooter', 'skateboard'].includes(settings.vehicle))
+    if (settings.vehicle !== undefined && !['euc', 'onewheel', 'scooter', 'skateboard', 'hiking', 'jogging', 'bicycle', 'motorcycle'].includes(settings.vehicle))
       return 'Choose a supported riding vehicle.';
     return null;
   }
@@ -179,7 +180,8 @@
       const date = local.slice(0, 10);
       const localHour = Number(local.slice(11, 13));
       const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-      const schedule = weekday === 0 || weekday === 6 ? settings.weekend : settings.weekday;
+      const schedule = settings.schedule[DAYS[(weekday + 6) % 7]];
+      const inSchedule = schedule?.enabled && localHour >= schedule.start && localHour < schedule.end;
       const issueFields = [];
       if (!rainKnown) issueFields.push('riding rain');
       if (!snowKnown) issueFields.push('riding snow');
@@ -188,13 +190,13 @@
       if (!Number.isFinite(weather?.probability) || weather.probability < 0 || weather.probability > 100)
         issueFields.push('precipitation probability');
       if (historyUncertain && dryHours < settings.dryingHours) issueFields.push('road-drying history');
-      if (epoch + HOUR > now && localHour >= schedule.start && localHour < schedule.end && issueFields.length && i <= lastCompleteForecastIndex){
+      if (epoch + HOUR > now && inSchedule && issueFields.length && i <= lastCompleteForecastIndex){
         unknownWeather = true;
         forecastIssues.push({time:hour.time || 'unknown time', fields:issueFields});
       }
       let kind = null;
       if (epoch + HOUR > now && Number.isInteger(localHour) && Number.isFinite(weekday) &&
-          localHour >= schedule.start && localHour < schedule.end && rainKnown && weather.rain === 0 &&
+          inSchedule && rainKnown && weather.rain === 0 &&
           snowKnown && weather.snow === 0 && dryHours >= settings.dryingHours) {
         if (qualifies(hour, weather.probability, settings.ideal)) kind = 'ideal';
         else if (qualifies(hour, weather.probability, settings.good)) kind = 'good';
@@ -246,7 +248,7 @@
     };
   }
 
-  const api = { defaultSettings, validateSettings, calculate, resolveHours, HOUR };
+  const api = { DAYS, defaultSettings, validateSettings, calculate, resolveHours, HOUR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.RideCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

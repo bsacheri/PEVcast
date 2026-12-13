@@ -27,7 +27,7 @@
   <script src="ride-core.js" defer></script>
   <script src="ride-ui.js" defer></script>
   <script>
-    window.FILE_VERSIONS = { html: '7.12.57', css: '7.12.54', js: '7.12.94' };
+    window.FILE_VERSIONS = { html: '7.12.61', css: '7.12.58', js: '7.12.98' };
   </script>
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
@@ -106,11 +106,12 @@
         </div>
       </section>
       <div id="rideLegend" class="ride-legend hidden" aria-live="polite"></div>
+      <p id="forecastRangeWarning" class="forecast-range-warning" role="status" hidden></p>
     </section>
 
     <section class="summary-box forecast-summary">
       <button id="rideModeToggle" class="ride-mode-toggle" type="button" aria-label="Ideal Ride mode" aria-pressed="false" title="Ideal Ride mode: Off">
-        <img src="icons/ride-rider.png" alt="" aria-hidden="true">
+        <img src="icons/ride-EUC.png" alt="" aria-hidden="true">
       </button>
       <div class="summary-details">
         <div id="statusLine" class="summary-item">
@@ -176,13 +177,17 @@
 
   <footer class="app-footer">
     <div id="fileVersions" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-      <span>PEVcast v7.12.94</span>
+      <span>PEVcast v7.12.98</span>
       <span aria-hidden="true">·</span>
-      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Nov 6, 2026 6:22 PM</span>
+      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Dec 13, 2026 1:56 AM</span>
     </div>
   </footer>
 </body>
 </html>
+
+
+
+
 
 
 

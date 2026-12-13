@@ -1,4 +1,4 @@
-// app.js @version 7.12.94
+// app.js @version 7.12.98
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.94'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '11/06/2026 6:22 PM';
+(function(){ try{ window.APP_VERSION='7.12.98'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '12/13/2026 1:56 AM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -997,7 +997,46 @@ function shouldShowDateInDayLabel(dateStr){
   const dayOffset = Math.round((labelStart - todayStart) / 86400000);
   return dayOffset < 0 || dayOffset > 5;
 }
-const dayLabelsPlugin = { id: 'dayLabels', afterDatasetsDraw(chart){ const {ctx, chartArea, scales:{x}} = chart; if(!x || !chartArea) return; const labels = chart.data.labels || []; if(labels.length === 0) return; const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']; const labelDates = labels.map(t => t.substring(0,10)); const dayBoundaries = {}; for(let i = 0; i < labels.length; i++){ const d = labelDates[i]; if(!(d in dayBoundaries)) dayBoundaries[d] = {firstIdx: i}; dayBoundaries[d].lastIdx = i; } ctx.save(); ctx.font = 'bold 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = isDark ? '#d1d5db' : '#374151'; for(const [dateStr, {firstIdx, lastIdx}] of Object.entries(dayBoundaries)){ const d = new Date(dateStr + 'T00:00:00'); const dayName = dayNames[d.getDay()]; const label = shouldShowDateInDayLabel(dateStr) ? `${dayName} ${d.getMonth()+1}/${d.getDate()}` : dayName; const xPos = (x.getPixelForValue(firstIdx - 0.5) + x.getPixelForValue(lastIdx + 0.5)) / 2; const y = chartArea.top - 4; if(xPos >= chartArea.left && xPos <= chartArea.right) ctx.fillText(label, xPos, y); } ctx.restore(); } };
+const dayLabelsPlugin = {
+  id:'dayLabels',
+  afterDatasetsDraw(chart){
+    const {ctx, chartArea, scales:{x}} = chart;
+    if(!x || !chartArea) return;
+    const labels = chart.data.labels || [];
+    if(!labels.length) return;
+    const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const dayBoundaries = {};
+    for(let i=0;i<labels.length;i++){
+      const date = labels[i].substring(0,10);
+      if(!(date in dayBoundaries)) dayBoundaries[date] = {firstIdx:i};
+      dayBoundaries[date].lastIdx = i;
+    }
+    ctx.save();
+    ctx.font = 'bold 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = isDark ? '#d1d5db' : '#374151';
+    const markers = Object.entries(dayBoundaries).map(([dateStr, {firstIdx, lastIdx}])=>{
+      const date = new Date(dateStr + 'T00:00:00');
+      const dayName = dayNames[date.getDay()];
+      const label = shouldShowDateInDayLabel(dateStr) ? `${dayName} ${date.getMonth()+1}/${date.getDate()}` : dayName;
+      const center = (x.getPixelForValue(firstIdx - 0.5) + x.getPixelForValue(lastIdx + 0.5)) / 2;
+      const width = ctx.measureText(label).width;
+      const position = Math.max(chartArea.left + width/2, Math.min(chartArea.right - width/2, center));
+      return {label, center, position, width};
+    }).filter(marker=>marker.center >= chartArea.left && marker.center <= chartArea.right);
+    const last = markers[markers.length-1];
+    let right = -Infinity;
+    markers.forEach((marker, index)=>{
+      const left = marker.position - marker.width/2;
+      const end = marker.position + marker.width/2;
+      if(left < right + 4 || (index < markers.length-1 && end + 4 > last.position - last.width/2)) return;
+      ctx.fillText(marker.label, marker.position, chartArea.top - 4);
+      right = end;
+    });
+    ctx.restore();
+  }
+};
 Chart.register(dayLabelsPlugin);
 
 // Wind display plugins - 4 different visualization modes
@@ -1280,6 +1319,18 @@ function buildChart(dataset){
 
   let startIdx, endIdx;
   const rangeState = RANGE_STATES[rangeIndex];
+  const rangeWarning = $('forecastRangeWarning');
+  if(rangeWarning){
+    const availableHours = Math.max(0, fullLabels.length - nowIdxFull);
+    const limited = pastDays === 0 && rangeState === 'max' && availableHours < 14*24;
+    rangeWarning.hidden = !limited;
+    if(limited){
+      const available = availableHours >= 24 ? `${Math.floor(availableHours/24)} days` : `${availableHours} hours`;
+      const source = TEST_MODE_ENABLED ? 'Test Mode' : getWeatherModelLabel();
+      const suggestion = !TEST_MODE_ENABLED && WEATHER_MODEL !== 'best_match' ? ' Select Auto (Best Match) in the menu for a longer forecast.' : '';
+      rangeWarning.textContent = `${source} has ${available} of hourly forecast available.${suggestion}`;
+    }else rangeWarning.textContent = '';
+  }
   if(pastDays > 0){
     // When viewing past data, show from start up to NOW (don't show future forecast)
     startIdx = 0;
@@ -1739,7 +1790,7 @@ function ensureAppMenu(){
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mHourlyTempLabels"> Hourly Temp Labels</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mWindLine"> Wind Speed Line</label>
   <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mAirQualityIndex"> Air Quality Index</label>
-  <button id="mRideOptions" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Ideal Riding Options</button>
+  <button id="mRideOptions" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer"><span>Ideal Riding Options</span><img src="${rideVehicleSource(rideSettings.vehicle)}" alt="" aria-hidden="true" style="width:22px;height:22px;object-fit:contain"></button>
   <button id="mUnitsToggle" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Units shown as: °F / mph</button>
   <button id="mChartHeight" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Chart Height: Tall</button>
   <div id="mLocationsSection" style="margin:8px 0;border-top:1px solid rgba(107,114,128,0.35);border-bottom:1px solid rgba(107,114,128,0.35);padding:8px 0">
@@ -2852,7 +2903,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.94`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.98`; } catch(e){ console.warn(e); }
   
   initRideModeToggle();
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
@@ -3621,6 +3672,10 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
+
+
+
+
 
 
 
