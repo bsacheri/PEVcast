@@ -2,26 +2,27 @@
 
 ---
 
-## 7.12.99 - 2026-12-18
+## 7.13.00 - 2026-12-18
 
-> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
+### Header and Layout
+- Fixed the header controls overlapping on narrow windows and phones. Menu now sits in the header at the top right instead of a fixed-position overlay, and the old padding workarounds are removed.
+- On phones, Quick Select, GPS, Search, and Radar share one row under the title and Menu.
+- Moved the Range button into the Visible Hours row, at the far right of the slider, replacing the slider value readout. Added spacing between the slider and Range, and tightened the gap between the label and the slider.
 
-### Chart
-- Updated chart rendering, annotations, labels, or weather overlays.
+### Menu
+- Menu panel is now styled with CSS classes instead of inline styles, with a sticky header and a Close button.
+- Escape closes the menu. On desktop the panel scrolls when it does not fit a short screen; on phones it is a full-screen sheet with touch-sized rows.
+- Renamed "Compare Models" to "Compare Model Data".
 
-### Menu and Dialogs
-- Updated menu options, About dialog controls, or app dialogs.
+### Compare Model Data
+- The dialog now lists the full range returned by the model comparison instead of only the next 36 hours.
+- The row for the time selected on the chart is highlighted and centered when the dialog opens, falling back to the current hour. Click any row to move the highlight.
+- Both heading rows stay pinned at the top while scrolling.
 
-### Weather Data Popup
-- Updated the Hourly Weather Data popup display, selection, or copy behavior.
-
-### Locations
-- Updated saved locations, GPS defaults, or reverse-geocoding behavior.
-
-### Maintenance
-- Updated application behavior in app.js.
-- Updated the page shell or version metadata in index.html.
-- Updated shared styling in styles.css.
+### Tests
+- Added a viewport test checking for header overlap, horizontal scrolling, Menu position, and menu panel fit at 320, 360, 390, 768, and 1280 px.
+- Added a test for the Compare Model Data highlight, centering, row click, and pinned headings.
+- Updated existing tests that read the removed Visible Hours value readout.
 
 ---
 
