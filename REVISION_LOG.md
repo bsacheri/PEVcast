@@ -2,6 +2,40 @@
 
 ---
 
+## 7.12.99 - 2026-12-18
+
+> REVIEW ME: Auto-generated during version sync. Edit these notes before publishing if more detail or different grouping would help.
+
+### Chart
+- Updated chart rendering, annotations, labels, or weather overlays.
+
+### Menu and Dialogs
+- Updated menu options, About dialog controls, or app dialogs.
+
+### Weather Data Popup
+- Updated the Hourly Weather Data popup display, selection, or copy behavior.
+
+### Locations
+- Updated saved locations, GPS defaults, or reverse-geocoding behavior.
+
+### Maintenance
+- Updated application behavior in app.js.
+- Updated the page shell or version metadata in index.html.
+- Updated shared styling in styles.css.
+
+---
+
+## 7.12.99 - 2026-12-13
+
+### Riding Windows
+- Move the riding icon below the temperature line when it would overlap a chart label, if there is room.
+- Add a 0–6 mm hourly rain limit, with road drying triggered only by rain above the limit.
+
+### Versioning
+- Refresh the app cache when riding-window scripts change.
+
+---
+
 ## 7.12.98 - 2026-12-11
 
 ### Riding Windows
@@ -556,6 +590,7 @@
 
 ### Maintenance
 - Initial PEVcast development.
+
 
 
 

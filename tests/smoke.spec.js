@@ -209,19 +209,17 @@ test('visible-hours selection survives a viewport resize', async ({ page }) => {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const selectedStop = await slider.inputValue();
-  const selectedLabel = await page.locator('#mainScrollScaleValue').textContent();
 
   await page.setViewportSize({ width: 960, height: 760 });
 
   await expect(slider).toHaveValue(selectedStop);
-  await expect(page.locator('#mainScrollScaleValue')).toHaveText(selectedLabel || '');
   await expect.poll(async () => page.locator('#chartScroll').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });
 
 test('GPS resolving overlay can be canceled back to the last location', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.locator('#cityTitle')).toContainText('Moon Township, PA');
-  await expect(page.locator('#mainScrollScaleValue')).toContainText('24h');
+  await expect(page.locator('#rangeToggle')).toContainText('24h');
 
   const dialogs = [];
   page.on('dialog', async (dialog) => {
@@ -366,4 +364,122 @@ test('snapshot dialog offers a persistent legend and adds it to the image', asyn
 
   expect(dimensions).toHaveLength(2);
   expect(dimensions[1].height).toBeGreaterThan(dimensions[0].height);
+});
+
+test('header controls never overlap and the menu panel fits at narrow and wide widths', async ({ page }) => {
+  for (const width of [320, 360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/index.html');
+    await expect(page.locator('#cityTitle')).toContainText('Moon Township, PA');
+
+    const layout = await page.evaluate(() => {
+      const ids = ['appTitle', 'rangeToggle', 'appMenuBtn', 'quickSelect', 'gpsBtn', 'locationSearchBtn', 'radarBtn'];
+      const rects = ids.map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return { id, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
+      });
+      const overlaps = [];
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i], b = rects[j];
+          const hit = a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+          if (hit) overlaps.push(a.id + ' x ' + b.id);
+        }
+      }
+      const header = document.querySelector('.app-header').getBoundingClientRect();
+      return {
+        overlaps,
+        offscreen: rects.filter((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5).map((r) => r.id),
+        noHorizontalScroll: document.documentElement.scrollWidth <= window.innerWidth,
+        btnContainerPosition: getComputedStyle(document.getElementById('btnContainer')).position,
+        actionsInsideHeader: ['appMenuBtn'].every((id) => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return r.top >= header.top - 0.5 && r.bottom <= header.bottom + 0.5;
+        }),
+      };
+    });
+
+    expect(layout.overlaps, `overlaps at ${width}px`).toEqual([]);
+    expect(layout.offscreen, `offscreen at ${width}px`).toEqual([]);
+    expect(layout.noHorizontalScroll, `horizontal scroll at ${width}px`).toBe(true);
+    expect(layout.btnContainerPosition).not.toBe('fixed');
+    expect(layout.actionsInsideHeader).toBe(true);
+    const menuBox = await page.locator('#appMenuBtn').boundingBox();
+    expect(menuBox.y, `menu top at ${width}px`).toBeLessThan(20);
+    expect(width - (menuBox.x + menuBox.width), `menu right gap at ${width}px`).toBeLessThan(24);
+
+    await page.getByRole('button', { name: /Menu/ }).click();
+    const panel = page.locator('#appMenuPanel');
+    await expect(panel).toBeVisible();
+    const fit = await panel.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: window.innerWidth, vh: window.innerHeight };
+    });
+    expect(fit.top).toBeGreaterThanOrEqual(0);
+    expect(fit.bottom).toBeLessThanOrEqual(fit.vh + 0.5);
+    expect(fit.left).toBeGreaterThanOrEqual(-0.5);
+    expect(fit.right).toBeLessThanOrEqual(fit.vw + 0.5);
+
+    await page.getByRole('button', { name: 'Close menu' }).click();
+    await expect(panel).toBeHidden();
+
+    await page.getByRole('button', { name: /Menu/ }).click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  }
+});
+
+test('Compare Model Data highlights the chart-selected time, centers it, and highlights clicked rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.goto('/index.html');
+  await expect(page.locator('#cityTitle')).toContainText('Moon Township, PA');
+
+  const selectedTime = await page.evaluate(() => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+    const start = new Date(); start.setMinutes(0, 0, 0); start.setHours(start.getHours() - 1);
+    const times = Array.from({ length: 73 }, (_, i) => fmt(new Date(start.getTime() + i * 3600000)));
+    window.fetchModelComparisonLive = async () => {
+      const hourly = { time: times };
+      WEATHER_MODEL_COMPARISON_OPTIONS.forEach((m) => {
+        hourly[`temperature_2m_${m.value}`] = times.map((_, i) => 5 + (i % 10));
+        hourly[`precipitation_${m.value}`] = times.map((_, i) => (i % 7 === 0 ? 1.5 : 0));
+      });
+      return { hourly };
+    };
+    lastClickedTime = times[40];
+    return times[40];
+  });
+  expect(selectedTime).toBeTruthy();
+
+  await page.getByRole('button', { name: /Menu/ }).click();
+  await expect(page.getByRole('button', { name: 'Compare Model Data', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Compare Model Data', exact: true }).click();
+
+  const selected = page.locator('#compareTable tr.cmp-selected');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute('data-row', '40');
+
+  await expect.poll(async () => page.evaluate(() => {
+    const wrap = document.getElementById('compareTableWrap');
+    const row = document.querySelector('#compareTable tr.cmp-selected').getBoundingClientRect();
+    const box = wrap.getBoundingClientRect();
+    const headBottom = document.querySelector('#compareTable tr:nth-child(2) th').getBoundingClientRect().bottom;
+    return Math.abs((row.top + row.height / 2) - (headBottom + (box.top + wrap.clientHeight - headBottom) / 2)) < 24;
+  })).toBe(true);
+
+  await page.locator('#compareTableWrap').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const pinned = await page.evaluate(() => {
+    const box = document.getElementById('compareTableWrap').getBoundingClientRect();
+    const top = (sel) => document.querySelector(sel).getBoundingClientRect().top - box.top;
+    return { model: top('#compareTable tr:nth-child(1) th:nth-child(2)'), sub: top('#compareTable tr:nth-child(2) th') };
+  });
+  expect(pinned.model).toBeLessThan(2);
+  expect(pinned.sub).toBeGreaterThan(10);
+  expect(pinned.sub).toBeLessThan(60);
+
+  await page.locator('#compareTable tr[data-row="45"]').click();
+  await expect(page.locator('#compareTable tr.cmp-selected')).toHaveCount(1);
+  await expect(page.locator('#compareTable tr[data-row="45"]')).toHaveClass(/cmp-selected/);
 });

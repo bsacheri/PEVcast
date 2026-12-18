@@ -27,7 +27,7 @@
   <script src="ride-core.js" defer></script>
   <script src="ride-ui.js" defer></script>
   <script>
-    window.FILE_VERSIONS = { html: '7.12.61', css: '7.12.58', js: '7.12.98' };
+    window.FILE_VERSIONS = { html: '7.12.62', css: '7.12.59', js: '7.12.99' };
   </script>
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
@@ -35,8 +35,11 @@
 </head>
 <body class="dark">
   <header class="app-header">
-    <div class="title-group">
-      <h1 id="appTitle">PEVcast</h1>
+    <div class="header-top">
+      <div class="title-group">
+        <h1 id="appTitle">PEVcast</h1>
+      </div>
+      <div id="btnContainer" class="header-actions"></div>
     </div>
     <div class="controls-group">
       <select id="quickSelect" class="quick-select" title="Quick Select">
@@ -54,7 +57,6 @@
         <option value="12">12:1</option>
         <option value="15">15:1</option>
       </select>
-      <button id="rangeToggle">Range: 24h</button>
       <button id="themeToggle">Theme</button>
       <button id="layoutToggle">Layout: Fit</button>
       <button id="testModeToggle">Test Mode: Off</button>
@@ -88,12 +90,12 @@
   <main class="app-main">
     <div id="scrollScaleControlContainer" style="padding:0.5rem 0.75rem; background:rgba(31,41,55,0.6); border-radius:0.5rem; margin-bottom:0.75rem; border:1px solid rgba(55,65,81,0.5)">
       <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
-        <label style="flex:1;font-size:0.9rem">Visible Hours</label>
+        <label style="flex:0 0 auto;font-size:0.9rem">Visible Hours</label>
         <div class="visible-hours-slider">
           <input type="range" id="mainScrollScale" min="12" max="24" step="1" value="24">
           <div id="mainScrollScaleTicks" class="visible-hours-ticks" aria-hidden="true"></div>
         </div>
-        <span id="mainScrollScaleValue" style="width:52px;text-align:right;font-weight:600;font-size:0.95rem">24h</span>
+        <button id="rangeToggle" type="button">Range: 24h</button>
       </div>
     </div>
 
@@ -177,13 +179,14 @@
 
   <footer class="app-footer">
     <div id="fileVersions" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-      <span>PEVcast v7.12.98</span>
+      <span>PEVcast v7.12.99</span>
       <span aria-hidden="true">·</span>
-      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Dec 13, 2026 1:56 AM</span>
+      <span id="lastUpdated" style="font-size:0.75rem; opacity:0.7;">Updated Dec 18, 2026 1:10 AM</span>
     </div>
   </footer>
 </body>
 </html>
+
 
 
 

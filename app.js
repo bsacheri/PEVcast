@@ -1,4 +1,4 @@
-// app.js @version 7.12.98
+// app.js @version 7.12.99
 // Consolidated, verified build restoring ALL agreed features:
 // - Menu: stays open for interactions; closes on outside click and Weather Data only.
 // - Header Snow Ratio removed (#snowRatio and related labels), menu Snow Ratio present (Auto/8/10/12/15) and authoritative via getSnowRatio().
@@ -10,8 +10,8 @@
 // - GPS dark-mode contrast; right-header reserved space; hour ticks; chart data labels for day min/max.
 // - Visible version markers: UI label and console stamp; optional Test Mode footer chip with version.
 
-(function(){ try{ window.APP_VERSION='7.12.98'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
-const CODE_UPDATED = '12/13/2026 1:56 AM';
+(function(){ try{ window.APP_VERSION='7.12.99'; console.info('[WeatherApp] app.js', window.APP_VERSION); }catch(e){} })();
+const CODE_UPDATED = '12/18/2026 1:10 AM';
 function formatFooterUpdatedDate(value){ const d=new Date(value.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2')); if(Number.isNaN(d.getTime())) return value; return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+value.split(' ').slice(1).join(' '); }
 (function(){ const _lu=document.getElementById('lastUpdated'); if(_lu) _lu.textContent='Updated '+formatFooterUpdatedDate(CODE_UPDATED); })();
 
@@ -1762,13 +1762,7 @@ function updateChromeForTheme(){
     else { el.style.background='rgba(255,255,255,0.95)'; el.style.color='#111827'; el.style.border='1px solid rgba(17,24,39,0.20)'; }
   });
   const status=$("statusLine"); if(status){ status.style.background='transparent'; status.style.color='inherit'; status.style.border='none'; }
-  // Menu button + panel + selects
-  const btn=$("appMenuBtn"), panel=$("appMenuPanel");
-  if(btn){ if(isDark){ Object.assign(btn.style,{background:'rgba(31,41,55,0.80)',color:'#f9fafb',border:'1px solid rgba(255,255,255,0.18)'}); } else { Object.assign(btn.style,{background:'rgba(243,244,246,0.95)',color:'#111827',border:'1px solid rgba(17,24,39,0.20)'}); } }
-  if(panel){ if(isDark){ Object.assign(panel.style,{background:'rgba(17,24,39,0.96)',color:'#e5e7eb',border:'1px solid #374151'}); } else { Object.assign(panel.style,{background:'rgba(255,255,255,0.98)',color:'#111827',border:'1px solid rgba(17,24,39,0.20)'}); }
-    const selects = panel.querySelectorAll('select'); selects.forEach(s=>{ if(!s) return; if(isDark){ s.style.background='#111927'; s.style.color='#e5e7eb'; s.style.border='1px solid #374151'; } else { s.style.background='#ffffff'; s.style.color='#111827'; s.style.border='1px solid rgba(17,24,39,0.25)'; } });
-    const labels = panel.querySelectorAll('label'); labels.forEach(l=>{ if(isDark){ l.style.color='#e5e7eb'; } else { l.style.color='#111827'; } });
-  }
+  // Menu button + panel theming is handled by CSS (.header-actions button, .app-menu-panel with body.light variants)
   // GPS button contrast
   const gps=$("gpsBtn"); if(gps){ if(isDark){ gps.style.background='rgba(31,41,55,0.85)'; gps.style.color='#e5e7eb'; gps.style.border='1px solid rgba(255,255,255,0.18)'; } else { gps.style.background='rgba(243,244,246,0.95)'; gps.style.color='#111827'; gps.style.border='1px solid rgba(17,24,39,0.20)'; } }
 }
@@ -1779,47 +1773,57 @@ function ensureAppMenu(){
   if($("appMenuBtn")) return;
   ensureButtonContainer();
   const btn = document.createElement('button'); btn.id='appMenuBtn'; btn.textContent='☰ Menu';
-  Object.assign(btn.style,{position:'static',height:'34px',minHeight:'34px',boxSizing:'border-box',borderRadius:'6px',border:'1px solid rgba(255,255,255,0.18)',background:'rgba(31,41,55,0.75)',color:'#f9fafb',padding:'0 10px',cursor:'pointer',backdropFilter:'blur(6px)'});
+  btn.setAttribute('aria-haspopup','true'); btn.setAttribute('aria-expanded','false'); btn.setAttribute('aria-controls','appMenuPanel');
 
-  const panel=document.createElement('div'); panel.id='appMenuPanel';
-  Object.assign(panel.style,{position:'fixed',right:'16px',top:'56px',zIndex:'2999',minWidth:'274px',padding:'10px',borderRadius:'8px',border:'1px solid #374151',background:'rgba(17,24,39,0.95)',color:'#e5e7eb',display:'none',boxSizing:'border-box'});
+  const panel=document.createElement('div'); panel.id='appMenuPanel'; panel.className='app-menu-panel';
+  panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','Menu');
+  panel.style.display='none';
 
   panel.innerHTML = `
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mTheme"> Dark Theme</label>
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mApparent"> Feels Like Line</label>
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mHourlyTempLabels"> Hourly Temp Labels</label>
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mWindLine"> Wind Speed Line</label>
-  <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="mAirQualityIndex"> Air Quality Index</label>
-  <button id="mRideOptions" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer"><span>Ideal Riding Options</span><img src="${rideVehicleSource(rideSettings.vehicle)}" alt="" aria-hidden="true" style="width:22px;height:22px;object-fit:contain"></button>
-  <button id="mUnitsToggle" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Units shown as: °F / mph</button>
-  <button id="mChartHeight" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Chart Height: Tall</button>
-  <div id="mLocationsSection" style="margin:8px 0;border-top:1px solid rgba(107,114,128,0.35);border-bottom:1px solid rgba(107,114,128,0.35);padding:8px 0">
-    <div style="font-weight:700;user-select:none">Locations</div>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
-      <button id="mSaveDefaultLocation" style="width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Save current location as default</button>
-      <label style="display:flex;align-items:center;gap:8px;margin:2px 0"><input type="checkbox" id="mGpsDefault"> Use GPS location as default</label>
-      <button id="mSaveQuickLocation" style="width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Save current location to Quick List</button>
-      <button id="mEditQuickLocations" style="width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Edit Quick List</button>
-    </div>
+  <div class="app-menu-head">
+    <span class="app-menu-title">Menu</span>
+    <button id="mClose" class="app-menu-close" type="button" aria-label="Close menu" title="Close">&times;</button>
   </div>
-  <div id="mForecastSourceSection" style="margin:8px 0;border-bottom:1px solid rgba(107,114,128,0.35);padding:0 0 8px 0">
-    <div style="font-weight:700;user-select:none;margin-bottom:6px">Forecast Source</div>
-    <label style="display:flex;flex-direction:column;gap:4px;margin:2px 0;font-size:13px">Weather Model
-      <select id="mWeatherModel" style="width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#111927;color:#e5e7eb;padding:0 8px">
+  <label class="menu-row"><input type="checkbox" id="mTheme"> Dark Theme</label>
+  <label class="menu-row"><input type="checkbox" id="mApparent"> Feels Like Line</label>
+  <label class="menu-row"><input type="checkbox" id="mHourlyTempLabels"> Hourly Temp Labels</label>
+  <label class="menu-row"><input type="checkbox" id="mWindLine"> Wind Speed Line</label>
+  <label class="menu-row"><input type="checkbox" id="mAirQualityIndex"> Air Quality Index</label>
+  <button id="mRideOptions" class="menu-item-btn" type="button"><span>Ideal Riding Options</span><img src="${rideVehicleSource(rideSettings.vehicle)}" alt="" aria-hidden="true"></button>
+  <button id="mUnitsToggle" class="menu-item-btn" type="button">Units shown as: °F / mph</button>
+  <button id="mChartHeight" class="menu-item-btn" type="button">Chart Height: Tall</button>
+  <div id="mLocationsSection" class="app-menu-section">
+    <div class="app-menu-section-title">Locations</div>
+    <button id="mSaveDefaultLocation" class="menu-item-btn" type="button">Save current location as default</button>
+    <label class="menu-row"><input type="checkbox" id="mGpsDefault"> Use GPS location as default</label>
+    <button id="mSaveQuickLocation" class="menu-item-btn" type="button">Save current location to Quick List</button>
+    <button id="mEditQuickLocations" class="menu-item-btn" type="button">Edit Quick List</button>
+  </div>
+  <div id="mForecastSourceSection" class="app-menu-section">
+    <div class="app-menu-section-title">Forecast Source</div>
+    <label class="menu-row menu-row-stack">Weather Model
+      <select id="mWeatherModel">
         ${WEATHER_MODEL_OPTIONS.map(o=>`<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('')}
       </select>
     </label>
-    <button id="mCompareModels" style="margin-top:8px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Compare Models</button>
+    <button id="mCompareModels" class="menu-item-btn" type="button">Compare Model Data</button>
   </div>
-  <button id="mData" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Weather Data</button>
-  <button id="mCheck" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">Check for Updates</button>
-  <button id="mAbout" style="margin-top:6px;width:100%;height:32px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#e5e7eb;cursor:pointer">About</button>
+  <button id="mData" class="menu-item-btn" type="button">Weather Data</button>
+  <button id="mCheck" class="menu-item-btn" type="button">Check for Updates</button>
+  <button id="mAbout" class="menu-item-btn" type="button">About</button>
   `;
 
-  function openMenu(){ panel.style.display='block'; if(!_menuOutsideHandler){ _menuOutsideHandler = (e)=>{ if(!panel.contains(e.target) && e.target!==btn){ closeMenu(); } }; document.addEventListener('click', _menuOutsideHandler, true); } }
-  function closeMenu(){ panel.style.display='none'; if(_menuOutsideHandler){ document.removeEventListener('click', _menuOutsideHandler, true); _menuOutsideHandler=null; } }
+  function onMenuKey(e){ if(e.key==='Escape' && panel.style.display!=='none'){ closeMenu(); btn.focus(); } }
+  function openMenu(){
+    // Desktop dropdown hangs under the Menu button; on phones CSS makes the panel full-screen and ignores --menu-top.
+    const r=btn.getBoundingClientRect(); panel.style.setProperty('--menu-top', Math.max(0, Math.round(r.bottom + 6))+'px');
+    panel.style.display='block'; btn.setAttribute('aria-expanded','true');
+    if(!_menuOutsideHandler){ _menuOutsideHandler = (e)=>{ if(!panel.contains(e.target) && e.target!==btn){ closeMenu(); } }; document.addEventListener('click', _menuOutsideHandler, true); document.addEventListener('keydown', onMenuKey); }
+  }
+  function closeMenu(){ panel.style.display='none'; btn.setAttribute('aria-expanded','false'); document.removeEventListener('keydown', onMenuKey); if(_menuOutsideHandler){ document.removeEventListener('click', _menuOutsideHandler, true); _menuOutsideHandler=null; } }
 
   btn.addEventListener('click', (ev)=>{ ev.stopPropagation(); const isClosed = (panel.style.display==='none'); if(isClosed) openMenu(); else closeMenu(); });
+  panel.querySelector('#mClose').addEventListener('click', ()=>{ closeMenu(); btn.focus(); });
 
   document.getElementById('btnContainer').appendChild(btn); document.body.appendChild(panel);
 
@@ -1852,12 +1856,7 @@ function ensureAppMenu(){
 }
 
 function reserveRightHeaderSpace(){
-  // Prevent overlap behind Menu/Maximize: add right padding to header and center other controls
-  const header=document.querySelector('.app-header');
-  const mobile=window.matchMedia?.('(max-width: 640px)')?.matches;
-  if(header){ header.style.paddingRight = mobile ? '0.65rem' : '220px'; header.style.position='relative'; header.style.zIndex='100'; }
-  const titleGroup=document.querySelector('.title-group');
-  if(titleGroup) titleGroup.style.paddingRight = mobile ? '218px' : '';
+  // Range/Menu now live in-flow inside the header (#btnContainer in index.html), so no padding reservation is needed.
   const ctrl = document.querySelector('.header-controls, #headerControls');
   if(ctrl){ ctrl.style.display='flex'; ctrl.style.justifyContent='center'; ctrl.style.alignItems='center'; }
 }
@@ -1885,6 +1884,7 @@ function closeAppMenuFromBack(){
   const panel=$("appMenuPanel");
   if(panel && panel.style.display !== 'none'){
     panel.style.display='none';
+    $("appMenuBtn")?.setAttribute('aria-expanded','false');
     if(_menuOutsideHandler){
       document.removeEventListener('click', _menuOutsideHandler, true);
       _menuOutsideHandler=null;
@@ -2151,7 +2151,7 @@ function ensureCompareModal(){
   const modal=document.createElement('div'); modal.id='compareModal'; Object.assign(modal.style,{position:'fixed',inset:'0',background:'rgba(0,0,0,0.35)',display:'none',zIndex:'4000'});
   const panel=document.createElement('div'); panel.id='comparePanel'; Object.assign(panel.style,{position:'absolute',left:'50%',top:'10%',transform:'translateX(-50%)',width:'90%',maxWidth:'1200px',maxHeight:'75%',overflow:'hidden',background:isDark?'#0b1220':'#ffffff',color:isDark?'#e5e7eb':'#111827',border:'1px solid rgba(0,0,0,0.2)',borderRadius:'10px',boxShadow:'0 10px 30px rgba(0,0,0,0.35)'});
   const head=document.createElement('div'); Object.assign(head.style,{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 12px',borderBottom:'1px solid rgba(0,0,0,0.15)'});
-  head.innerHTML=`<div style="font-weight:600">Compare Weather Models</div>`;
+  head.innerHTML=`<div style="font-weight:600">Compare Model Data</div>`;
   const close=document.createElement('button'); close.textContent='✕'; Object.assign(close.style,{border:'1px solid rgba(0,0,0,0.2)',borderRadius:'6px',background:'transparent',color:'inherit',cursor:'pointer',height:'28px',width:'32px'}); close.addEventListener('click', ()=> modal.style.display='none');
   head.appendChild(close);
   const wrap=document.createElement('div'); wrap.id='compareTableWrap'; Object.assign(wrap.style,{overflowX:'auto',overflowY:'auto',maxHeight:'calc(75vh - 48px)'});
@@ -2173,21 +2173,29 @@ async function showCompareModels(){
   const hourly = apiData.hourly || {};
   const times = hourly.time || [];
   const nowIdx = Math.max(0, findCurrentOrPreviousHourIndex(times));
-  const endIdx = Math.min(times.length, nowIdx + 36); // next ~36 hours
+  // Show the full returned range so the chart's selected time can be highlighted and centered wherever it falls.
+  let selectedIdx = nowIdx;
+  if(lastClickedTime){
+    const clickedMs = labelTimeMs(lastClickedTime);
+    const hit = clickedMs==null ? -1 : times.findIndex(t=>labelTimeMs(t)===clickedMs);
+    if(hit>=0) selectedIdx = hit;
+  }
+  const startIdx = 0;
+  const endIdx = times.length;
   const headerBg = isDark ? '#111827' : '#f3f4f6';
   const cellBg = isDark ? '#0b1220' : '#ffffff';
 
-  let html = `<div style="font-size:12px;opacity:0.8;margin-bottom:8px">Temperature (\u00B0F) and precipitation (mm) per hour across models. Precipitation cells are shaded light blue; the color deepens up to 5 mm.</div>`;
+  let html = `<div style="font-size:12px;opacity:0.8;margin-bottom:8px">Temperature (\u00B0F) and precipitation (mm) per hour across models. Precipitation cells are shaded light blue; the color deepens up to 5 mm. Click a row to highlight it.</div>`;
   html += `<table id="compareTable" style="border-collapse:collapse; font: 12px system-ui,Segoe UI,Roboto,sans-serif; width:100%">`;
-  html += `<tr><th rowspan="2" style="position:sticky;left:0;background:${headerBg};padding:6px 8px;border:1px solid #374151">Time</th>`;
-  WEATHER_MODEL_COMPARISON_OPTIONS.forEach(m=>{ html += `<th colspan="2" style="padding:6px 8px;border:1px solid #374151;text-align:center;background:${headerBg}">${escapeHtml(m.label)}</th>`; });
+  html += `<tr><th rowspan="2" style="position:sticky;left:0;top:0;z-index:3;background:${headerBg};padding:6px 8px;border:1px solid #374151;box-shadow:0 1px 0 #374151">Time</th>`;
+  WEATHER_MODEL_COMPARISON_OPTIONS.forEach(m=>{ html += `<th colspan="2" style="position:sticky;top:0;z-index:2;padding:6px 8px;border:1px solid #374151;text-align:center;background:${headerBg};box-shadow:0 1px 0 #374151">${escapeHtml(m.label)}</th>`; });
   html += '</tr><tr>';
-  WEATHER_MODEL_COMPARISON_OPTIONS.forEach(()=>{ html += `<th style="padding:4px 8px;border:1px solid #374151;font-weight:400;background:${headerBg}">Temp</th><th style="padding:4px 8px;border:1px solid #374151;font-weight:400;background:${headerBg}">Precip</th>`; });
+  WEATHER_MODEL_COMPARISON_OPTIONS.forEach(()=>{ html += `<th class="cmp-sub" style="position:sticky;top:var(--cmp-h1,30px);z-index:2;padding:4px 8px;border:1px solid #374151;font-weight:400;background:${headerBg};box-shadow:0 1px 0 #374151">Temp</th><th class="cmp-sub" style="position:sticky;top:var(--cmp-h1,30px);z-index:2;padding:4px 8px;border:1px solid #374151;font-weight:400;background:${headerBg};box-shadow:0 1px 0 #374151">Precip</th>`; });
   html += '</tr>';
 
-  for(let i=nowIdx; i<endIdx; i++){
+  for(let i=startIdx; i<endIdx; i++){
     const t = times[i];
-    html += `<tr><td style="position:sticky;left:0;background:${cellBg};padding:6px 8px;border:1px solid #374151;white-space:nowrap">${escapeHtml(formatWeatherDataHeader(t, ' '))}</td>`;
+    html += `<tr data-row="${i}" class="${i===selectedIdx?'cmp-selected':''}" style="cursor:pointer"><td style="position:sticky;left:0;background:${cellBg};padding:6px 8px;border:1px solid #374151;white-space:nowrap">${escapeHtml(formatWeatherDataHeader(t, ' '))}</td>`;
     WEATHER_MODEL_COMPARISON_OPTIONS.forEach(m=>{
       const tempArr = hourly[`temperature_2m_${m.value}`];
       const precipArr = hourly[`precipitation_${m.value}`];
@@ -2203,6 +2211,22 @@ async function showCompareModels(){
   }
   html += '</table>';
   inner.innerHTML = html;
+  const table = $("compareTable");
+  // Pin both heading rows: the second row sticks directly under the first.
+  const h1 = table?.rows[0]?.offsetHeight; if(h1) table.style.setProperty('--cmp-h1', h1+'px');
+  table?.addEventListener('click', (e)=>{
+    const row = e.target.closest?.('tr[data-row]'); if(!row) return;
+    table.querySelectorAll('tr.cmp-selected').forEach(r=>r.classList.remove('cmp-selected'));
+    row.classList.add('cmp-selected');
+  });
+  // Center the selected row in the scrollable dialog body once layout is settled.
+  requestAnimationFrame(()=>{
+    const wrap = $("compareTableWrap"); const row = table?.querySelector('tr.cmp-selected'); if(!wrap || !row) return;
+    const top = row.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+    const headH = (table.rows[0]?.offsetHeight||0) + (table.rows[1]?.offsetHeight||0);
+    // Center within the visible area below the pinned headings.
+    wrap.scrollTop = Math.max(0, top + row.offsetHeight/2 - (wrap.clientHeight + headH)/2);
+  });
 }
 
 function showQuickListEditor(){
@@ -2582,9 +2606,9 @@ async function handleQuickSelectChange(){
 }
 
 // ---------- Button Container (holds Range + Menu side-by-side) ----------
-function ensureButtonContainer(){ if(document.getElementById('btnContainer')) return; const c=document.createElement('div'); c.id='btnContainer'; Object.assign(c.style,{position:'fixed',right:'6px',top:'12px',zIndex:'3000',display:'flex',gap:'8px',alignItems:'center'}); document.body.appendChild(c); }
+function ensureButtonContainer(){ if(document.getElementById('btnContainer')) return; const c=document.createElement('div'); c.id='btnContainer'; c.className='header-actions'; const top=document.querySelector('.header-top')||document.querySelector('.app-header')||document.body; top.appendChild(c); }
 
-function ensureRangeButton(){ const btn=$("rangeToggle"); if(!btn || btn.parentElement?.id==='btnContainer') return; ensureButtonContainer(); const container=document.getElementById('btnContainer'); Object.assign(btn.style,{position:'static',height:'34px',minHeight:'34px',boxSizing:'border-box',borderRadius:'6px',border:'1px solid rgba(255,255,255,0.18)',background:'rgba(31,41,55,0.75)',color:'#f9fafb',padding:'0 10px',cursor:'pointer',backdropFilter:'blur(6px)',fontSize:'0.85rem'}); container.appendChild(btn); }
+function ensureRangeButton(){ /* Range now lives in the Visible Hours row (index.html); never relocate it into the header. */ return; const btn=$("rangeToggle"); if(!btn || btn.parentElement?.id==='btnContainer') return; ensureButtonContainer(); const container=document.getElementById('btnContainer'); Object.assign(btn.style,{position:'static',height:'34px',minHeight:'34px',boxSizing:'border-box',borderRadius:'6px',border:'1px solid rgba(255,255,255,0.18)',background:'rgba(31,41,55,0.75)',color:'#f9fafb',padding:'0 10px',cursor:'pointer',backdropFilter:'blur(6px)',fontSize:'0.85rem'}); container.appendChild(btn); }
 
 
 // ---------- Reverse Geocoding ----------
@@ -2903,7 +2927,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.info('[PWA] Service workers not supported in this browser');
   }
   
-  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.98`; } catch(e){ console.warn(e); }
+  try { const elJs=$("ver-js"); if(elJs) elJs.textContent = `app.js v7.12.99`; } catch(e){ console.warn(e); }
   
   initRideModeToggle();
   ensureRangeButton(); ensureAppMenu(); installAndroidBackButtonGuard(); ensureRadarButton(); reserveRightHeaderSpace(); dedupeHeaderControls(); updateChromeForTheme(); updateVersionChip(); ensureScrollScaleSlider(); updateLayoutButtonLabel();
@@ -3672,6 +3696,7 @@ function addDayNightBoxesAligned(labels, daily, annotations, yMin, yMax, showSun
     }
   }catch(e){ console.error('addDayNightBoxesAligned failed', e); }
 }
+
 
 
 

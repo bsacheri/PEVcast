@@ -1,7 +1,7 @@
 // Service Worker for PEVcast PWA
 // Caching strategy: Cache-first for app shell; Network-first for data
 
-const CACHE_VERSION = 'vhtml-7.12.61-css-7.12.58-js-7.12.98';
+const CACHE_VERSION = 'vhtml-7.12.62-css-7.12.59-js-7.12.99';
 const CACHE_NAME = `pevcast-${CACHE_VERSION}`;
 
 // Assets to cache on install (app shell)
@@ -151,6 +151,7 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
 
 
 
